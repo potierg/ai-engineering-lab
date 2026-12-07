@@ -6,7 +6,6 @@ from openai import OpenAI
 
 from src.models import LLMResult
 
-client = OpenAI()
 logger = logging.getLogger(__name__)
 
 class LLMClient:
@@ -14,8 +13,11 @@ class LLMClient:
 
         start = perf_counter()
 
+        key = os.getenv("OPENAI_API_KEY")
         model = os.getenv("MODEL")
         limitOutputToken: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
+
+        client = OpenAI(api_key=key)
 
         print(model)
         result = LLMResult()
