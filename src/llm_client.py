@@ -49,6 +49,9 @@ class LLMClient:
             result.set_transport_error(e.status_code, "Another non-200-range status code was received.", e.__cause__)
         except openai.APIConnectionError as e:
             result.set_transport_error(None, "The server could not be reached.")
+        else:
+            # Traitement de la réponse obtenue
+            result.set_result(openAiResponse, 0.0)
         finally:
             end = perf_counter()
             if result.status != None:
