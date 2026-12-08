@@ -18,7 +18,7 @@ class TestStringMethods(unittest.TestCase):
             usage=SimpleNamespace(
                 input_tokens=18,
                 output_tokens=54,
-                total_tokens=145,
+                total_tokens=72,
             ),
             error=None,
         )
@@ -56,6 +56,7 @@ class TestStringMethods(unittest.TestCase):
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'providerFailure')
+        self.assertEqual(llmResponse.response, 'This response is unfinished...')
         self.assertEqual(llmResponse.error.message, 'OpenAi return an incomplete response')
         self.assertEqual(llmResponse.error.cause, 'max_output_tokens')
 
@@ -83,6 +84,29 @@ class TestStringMethods(unittest.TestCase):
         self.assertEqual(llmResponse.status, 'providerFailure')
         self.assertEqual(llmResponse.error.message, 'OpenAi fail to process the request')
         self.assertEqual(llmResponse.error.cause, 'Limit reached')
+
+    def test_failed_response_no_details(self):
+        response = SimpleNamespace(
+            model="test-model",
+            status="failed",
+            output_text="An error happened",
+            usage=SimpleNamespace(
+                input_tokens=18,
+                output_tokens=1000,
+                total_tokens=1018,
+            ),
+            error=None,
+        )
+
+        client = OpenAI(api_key="1234")
+        client.responses.create = MagicMock(return_value=response)
+
+        llmClient = LLMClient(client)
+        llmResponse: LLMResult = llmClient.generate("Test")
+
+        self.assertEqual(llmResponse.status, 'providerFailure')
+        self.assertEqual(llmResponse.error.message, 'OpenAi fail to process the request')
+        self.assertEqual(llmResponse.error.cause, "An error happened")
 
     def test_api_timeout(self):
         client = OpenAI(api_key="1234")

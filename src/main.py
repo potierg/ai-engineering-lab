@@ -18,14 +18,18 @@ def execute(prompt: str) :
         key = os.getenv("OPENAI_API_KEY")
         if (key == None) :
             logger.exception("The OPENAI_API_KEY is not set in env vars")
-            pass
+            return 1
 
-        client = OpenAI(api_key=key, timeout=20.0)
+        client = OpenAI(api_key=key, timeout=20.0, max_retries=2)
 
-        llmClient = LLMClient(client)
-        llmResponse: LLMResult = llmClient.generate(prompt)
+        llm_client = LLMClient(client)
+        llm_response: LLMResult = llm_client.generate(prompt)
 
-        sys.stdout.write(llmResponse.toJson())
+        sys.stdout.write(llm_response.to_json())
+
+        if llm_response.error != None:
+            return 1
+
         return 0
 
     except Exception as e:
@@ -34,9 +38,10 @@ def execute(prompt: str) :
         return 1
 
 
-if (len(sys.argv) <= 1):
-    sys.stderr.write("The prompt is missing\n")
-    sys.exit(1)
+if __name__ == "__main__":
+    if (len(sys.argv) <= 1):
+        sys.stderr.write("The prompt is missing\n")
+        sys.exit(1)
 
-prompt = sys.argv[1];
-sys.exit(execute(prompt))
+    prompt = sys.argv[1];
+    sys.exit(execute(prompt))

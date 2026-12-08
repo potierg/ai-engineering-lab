@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import dataclasses
 import json
 import logging
@@ -7,18 +7,18 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class LLMResultUsage:
-    inputTokens: int = 0
-    outputTokens: int = 0
-    totalTokens: int = 0
+    input_token: int = 0
+    output_token: int = 0
+    total_token: int = 0
 
-    def __init__(self, openAiResponse):
-        usage = openAiResponse.usage
+    def __init__(self, openai_response):
+        usage = openai_response.usage
         if usage is None:
             return
 
-        self.inputTokens = usage.input_tokens
-        self.outputTokens = usage.output_tokens
-        self.totalTokens = self.inputTokens + self.outputTokens
+        self.input_token = usage.input_tokens
+        self.output_token = usage.output_tokens
+        self.total_token = self.input_token + self.output_token
         pass
 
 @dataclass
@@ -38,51 +38,65 @@ class LLMResult:
     model: str = ""
     response: str = ""
     usage: LLMResultUsage | None = None
-    durationMs: float = 0
+    duration_ms: float = 0
 
     status: str | None = None
     error: LLMResultError | None = None
 
-    def setResult(self, openAiResponse, durationMs: float):
-        self.model = openAiResponse.model
-        self.usage = LLMResultUsage(openAiResponse)
-        self.durationMs = durationMs
+    def set_result(self, openai_response, duration_ms: float):
+        self.model = openai_response.model
 
-        if (openAiResponse.status == "failed" or openAiResponse.status == "cancelled"):
-            self.response = openAiResponse.output_text
-            self.setProviderError(200, "OpenAi fail to process the request", openAiResponse.incomplete_details.reason)
+        if (openai_response.usage != None):
+            self.usage = LLMResultUsage(openai_response)
+
+        self.duration_ms = duration_ms
+        self.response = openai_response.output_text
+
+        if (openai_response.status == "failed" or openai_response.status == "cancelled"):
+            self.set_provider_error(200, "OpenAi fail to process the request", openai_response)
             return
 
-        if openAiResponse.status == "completed":
-            self.response = openAiResponse.output_text
+        if openai_response.status == "completed":
             self.status = "success"
             self.error = None
             return
 
-        self.setProviderError(200, "OpenAi return an incomplete response", openAiResponse.incomplete_details.reason)
+        if (openai_response.status == "incomplete"):
+            self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
+
         return
 
-    def setError(self, code: int, message: str, cause: str | None = None):
+    def set_duration_ms(self, duration_ms: float):
+        self.duration_ms = self.duration_ms
+
+    def set_error(self, code: int, message: str, cause: str | None = None):
         logger.exception(message)
         self.error = LLMResultError(code, message, cause)
         return
 
-    def setTransportError(self, code: int, message: str, cause: str | None = None):
+    def set_transport_error(self, code: int, message: str, cause: str | None = None):
         self.status = "transportFailure"
-        self.setError(code, message, cause)
+        self.set_error(code, message, cause)
         return
 
-    def setProviderError(self, code: int, message: str, cause: str | None = None):
+    def set_provider_error(self, code: int, message: str, openai_response):
         self.status = "providerFailure"
-        self.setError(code, message, cause)
+
+        if (hasattr(openai_response, 'incomplete_details') and openai_response.incomplete_details != None):
+            self.set_error(code, message, openai_response.incomplete_details.reason)
+        elif (hasattr(openai_response, 'error') and openai_response.error):
+            self.set_error(code, message, openai_response.error)
+        else:
+            self.set_error(code, message, openai_response.output_text)
+
         return
 
-    def printResponse(self):
+    def print_response(self):
         if (self.status == "transportFailure"):
             print(json.dumps(dataclasses.asdict(self.error), indent=4))
             pass
 
         print(json.dumps(dataclasses.asdict(self), indent=4))
 
-    def toJson(self):
+    def to_json(self):
         return json.dumps(dataclasses.asdict(self));

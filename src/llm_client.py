@@ -21,7 +21,7 @@ class LLMClient:
         start = perf_counter()
 
         model = os.getenv("MODEL")
-        limitOutputToken: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
+        limit_output_token: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
 
         result = LLMResult()
 
@@ -29,39 +29,31 @@ class LLMClient:
             openAiResponse = self.llmClient.responses.create(
                 model=model,
                 input=prompt,
-                max_output_tokens=limitOutputToken
+                max_output_tokens=limit_output_token
             )
-
         except openai.APITimeoutError as e:
-            result.setTransportError(408, "Timeout, the response take to many time.")
-            return result
-        except openai.APIConnectionError as e:
-            result.setTransportError(e.status_code, "The server could not be reached.", e.__cause__)
-            return result
+            result.set_transport_error(408, "Timeout, the response take to many time.")
         except openai.AuthenticationError as e:
-            result.setTransportError(e.status_code, "OpenAI authentification failed, check your API key in OPENAI_API_KEY and retry.")
-            return result
+            result.set_transport_error(e.status_code, "OpenAI authentification failed, check your API key in OPENAI_API_KEY and retry.")
         except openai.PermissionDeniedError as e:
-            result.setTransportError(e.status_code, "Permission Denied, make sure you have the right to execute this request")
-            return result
+            result.set_transport_error(e.status_code, "Permission Denied, make sure you have the right to execute this request")
         except openai.NotFoundError as e:
-            result.setTransportError(e.status_code, "Request Not Found.")
-            return result
+            result.set_transport_error(e.status_code, "Request Not Found.")
         except openai.ConflictError as e:
-            result.setTransportError(e.status_code, "Conflict detected.", e.__cause__)
-            return result
+            result.set_transport_error(e.status_code, "Conflict detected.", e.__cause__)
         except openai.UnprocessableEntityError as e:
-            result.setTransportError(e.status_code, "UnprocessableEntityError.", e.__cause__)
-            return result
+            result.set_transport_error(e.status_code, "UnprocessableEntityError.", e.__cause__)
         except openai.RateLimitError as e:
-            result.setTransportError(e.status_code, "A 429 status code was received; we should back off a bit.")
-            return result
+            result.set_transport_error(e.status_code, "A 429 status code was received; we should back off a bit.")
         except openai.APIStatusError as e:
-            result.setTransportError(e.status_code, "Another non-200-range status code was received.", e.__cause__)
-            return result
-
-        end = perf_counter()
-        result.setResult(openAiResponse, (end - start) * 1000)
-        return result
-
+            result.set_transport_error(e.status_code, "Another non-200-range status code was received.", e.__cause__)
+        except openai.APIConnectionError as e:
+            result.set_transport_error(500, "The server could not be reached.")
+        finally:
+            end = perf_counter()
+            if result.status != None:
+                result.set_duration_ms((end - start) * 1000)
+            else :
+                result.set_result(openAiResponse, (end - start) * 1000)
+            return result;
 
