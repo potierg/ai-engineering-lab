@@ -23,11 +23,11 @@ class LLMResultUsage:
 
 @dataclass
 class LLMResultError:
-    code: int = 0
+    code: int | None = None
     message: str | None = None
     cause: str | None = None
 
-    def __init__(self, code: int, message: str, cause: str | None = None):
+    def __init__(self, code: int | None, message: str, cause: str | None = None):
         self.code = code
         self.message = message
         self.cause = cause
@@ -67,14 +67,14 @@ class LLMResult:
         return
 
     def set_duration_ms(self, duration_ms: float):
-        self.duration_ms = self.duration_ms
+        self.duration_ms = duration_ms
 
-    def set_error(self, code: int, message: str, cause: str | None = None):
+    def set_error(self, code: int | None, message: str, cause: str | None = None):
         logger.exception(message)
         self.error = LLMResultError(code, message, cause)
         return
 
-    def set_transport_error(self, code: int, message: str, cause: str | None = None):
+    def set_transport_error(self, code: int | None, message: str, cause: str | None = None):
         self.status = "transportFailure"
         self.set_error(code, message, cause)
         return
@@ -85,7 +85,8 @@ class LLMResult:
         if (hasattr(openai_response, 'incomplete_details') and openai_response.incomplete_details != None):
             self.set_error(code, message, openai_response.incomplete_details.reason)
         elif (hasattr(openai_response, 'error') and openai_response.error):
-            self.set_error(code, message, openai_response.error)
+            errorMessage = openai_response.error.message or openai_response.error.code
+            self.set_error(code, message, errorMessage)
         else:
             self.set_error(code, message, openai_response.output_text)
 

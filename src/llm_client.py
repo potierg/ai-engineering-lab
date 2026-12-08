@@ -32,7 +32,7 @@ class LLMClient:
                 max_output_tokens=limit_output_token
             )
         except openai.APITimeoutError as e:
-            result.set_transport_error(408, "Timeout, the response take to many time.")
+            result.set_transport_error(None, "Timeout, the response take to many time.")
         except openai.AuthenticationError as e:
             result.set_transport_error(e.status_code, "OpenAI authentification failed, check your API key in OPENAI_API_KEY and retry.")
         except openai.PermissionDeniedError as e:
@@ -48,12 +48,13 @@ class LLMClient:
         except openai.APIStatusError as e:
             result.set_transport_error(e.status_code, "Another non-200-range status code was received.", e.__cause__)
         except openai.APIConnectionError as e:
-            result.set_transport_error(500, "The server could not be reached.")
+            result.set_transport_error(None, "The server could not be reached.")
         finally:
             end = perf_counter()
             if result.status != None:
                 result.set_duration_ms((end - start) * 1000)
             else :
                 result.set_result(openAiResponse, (end - start) * 1000)
-            return result;
+
+        return result;
 

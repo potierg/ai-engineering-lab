@@ -20,7 +20,6 @@ class TestStringMethods(unittest.TestCase):
                 output_tokens=54,
                 total_tokens=72,
             ),
-            error=None,
         )
 
         client = OpenAI(api_key="1234")
@@ -46,7 +45,6 @@ class TestStringMethods(unittest.TestCase):
                 output_tokens=1000,
                 total_tokens=1018,
             ),
-            error=None,
         )
 
         client = OpenAI(api_key="1234")
@@ -72,7 +70,6 @@ class TestStringMethods(unittest.TestCase):
                 output_tokens=1000,
                 total_tokens=1018,
             ),
-            error=None,
         )
 
         client = OpenAI(api_key="1234")
@@ -95,7 +92,6 @@ class TestStringMethods(unittest.TestCase):
                 output_tokens=1000,
                 total_tokens=1018,
             ),
-            error=None,
         )
 
         client = OpenAI(api_key="1234")
@@ -118,7 +114,7 @@ class TestStringMethods(unittest.TestCase):
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'transportFailure')
-        self.assertEqual(llmResponse.error.code, 408)
+        self.assertIsNone(llmResponse.error.code)
         self.assertEqual(llmResponse.error.message, "Timeout, the response take to many time.")
         self.assertIsNone(llmResponse.error.cause)
 
