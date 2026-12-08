@@ -11,7 +11,7 @@ class LLMResultUsage:
     outputTokens: int = 0
     totalTokens: int = 0
 
-    def set(self, openAiResponse):
+    def __init__(self, openAiResponse):
         usage = openAiResponse.usage
         if usage is None:
             return
@@ -27,7 +27,7 @@ class LLMResultError:
     message: str | None = None
     cause: str | None = None
 
-    def __init__(self, code: int, message: str, cause: str | None):
+    def __init__(self, code: int, message: str, cause: str | None = None):
         self.code = code
         self.message = message
         self.cause = cause
@@ -45,35 +45,34 @@ class LLMResult:
 
     def setResult(self, openAiResponse, durationMs: float):
         self.model = openAiResponse.model
-        self.usage = LLMResultUsage()
-        self.usage.set(openAiResponse)
+        self.usage = LLMResultUsage(openAiResponse)
         self.durationMs = durationMs
 
         if (openAiResponse.status == "failed" or openAiResponse.status == "cancelled"):
             self.response = openAiResponse.output_text
-            self.setProviderError(200, "OpenAi fail to process the request")
+            self.setProviderError(200, "OpenAi fail to process the request", openAiResponse.incomplete_details.reason)
             return
 
         if openAiResponse.status == "completed":
-            self.response = openAiResponse.output[0].content[0].text
+            self.response = openAiResponse.output_text
             self.status = "success"
             self.error = None
             return
 
-        self.setProviderError(200, "OpenAi fail return an incomplete response", openAiResponse.incomplete_details)
+        self.setProviderError(200, "OpenAi return an incomplete response", openAiResponse.incomplete_details.reason)
         return
 
-    def setError(self, code: int, message: str, cause: str | None):
+    def setError(self, code: int, message: str, cause: str | None = None):
         logger.exception(message)
         self.error = LLMResultError(code, message, cause)
         return
 
-    def setTransportError(self, code: int, message: str, cause: str | None):
+    def setTransportError(self, code: int, message: str, cause: str | None = None):
         self.status = "transportFailure"
         self.setError(code, message, cause)
         return
 
-    def setProviderError(self, code: int, message: str, cause: str | None):
+    def setProviderError(self, code: int, message: str, cause: str | None = None):
         self.status = "providerFailure"
         self.setError(code, message, cause)
         return
@@ -84,3 +83,6 @@ class LLMResult:
             pass
 
         print(json.dumps(dataclasses.asdict(self), indent=4))
+
+    def toJson(self):
+        return json.dumps(dataclasses.asdict(self));

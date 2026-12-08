@@ -13,19 +13,30 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-try :
-    key = os.getenv("OPENAI_API_KEY")
-    if (key == None) :
-        logger.exception("The OPENAI_API_KEY is not set in env vars")
-        pass
+def execute(prompt: str) :
+    try :
+        key = os.getenv("OPENAI_API_KEY")
+        if (key == None) :
+            logger.exception("The OPENAI_API_KEY is not set in env vars")
+            pass
 
-    client = OpenAI(api_key=key, timeout=20.0)
+        client = OpenAI(api_key=key, timeout=20.0)
 
-    llmClient = LLMClient(client)
-    llmResponse: LLMResult = llmClient.generate(sys.argv[1])
+        llmClient = LLMClient(client)
+        llmResponse: LLMResult = llmClient.generate(prompt)
 
-    llmResponse.printResponse()
+        sys.stdout.write(llmResponse.toJson())
+        return 0
 
-except Exception as e:
-    print("Une erreur est survenue" + (str(e) or repr(e)))
-    print(traceback.format_exc())
+    except Exception as e:
+        logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
+        logger.exception(traceback.format_exc())
+        return 1
+
+
+if (len(sys.argv) <= 1):
+    sys.stderr.write("The prompt is missing\n")
+    sys.exit(1)
+
+prompt = sys.argv[1];
+sys.exit(execute(prompt))
