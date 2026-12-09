@@ -18,7 +18,6 @@ class TestTokenCounter(unittest.TestCase):
 
 
     def test_counter_with_fake_model(self):
-        tokenCounter = TokenCounter("fake-model-42")
-        count = tokenCounter.count("Test long string for count token inside")
-
-        self.assertEqual(count, 0)
+        with self.assertRaisesRegex(Exception, "The model is not valid"):
+            tokenCounter = TokenCounter("fake-model-42")
+            tokenCounter.count("Test long string for count token inside")

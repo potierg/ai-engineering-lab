@@ -4,7 +4,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 class TokenCounter:
-    encoder: tiktoken.Encoding = tiktoken.get_encoding("o200k_base")
+    encoder: tiktoken.Encoding
     valid: bool = False
 
     def __init__(self, model: str):
@@ -13,7 +13,7 @@ class TokenCounter:
         except Exception as e:
             logger.exception("The model '" + model  + "' is not reconized")
             self.valid = False
-            return
+            raise Exception("The model is not valid")
 
         self.valid = True
         pass
@@ -22,7 +22,10 @@ class TokenCounter:
         return self.valid
 
     def count(self, text: str) -> int:
-        if (self.valid == False or text == ""):
+        if (self.valid == False):
+            raise Exception("The model is not valid")
+
+        if (text == ""):
             return 0
 
         tokens = self.encoder.encode(text)

@@ -17,11 +17,12 @@ class LLMClient:
         pass
 
 
-    def generate(self, prompt: str) -> LLMResult:
+    def generate(self, prompt: str, limit_output_token: int | None = None) -> LLMResult:
         start = perf_counter()
 
         model = os.getenv("MODEL")
-        limit_output_token: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
+        if (limit_output_token == None):
+            limit_output_token: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
 
         result = LLMResult()
         openAiResponse = None

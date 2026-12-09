@@ -30,10 +30,21 @@ OUTPUT_TOKEN_LIMIT=1000
 ```
 
 - `OPENAI_API_KEY`: your OpenAI API key. Required.
-- `MODEL`: the model identifier available to your account. Required.
-- `OUTPUT_TOKEN_LIMIT`: the maximum number of generated tokens. Defaults to `5000` if omitted.
+- `MODEL`: the model identifier available to your account. Required, and it must be recognized by `tiktoken` for CLI token counting.
+- `OUTPUT_TOKEN_LIMIT`: fallback output-token limit used by `LLMClient.generate()` when no limit is passed to it. Defaults to `5000` if omitted. The command-line application passes its own output limit, so this setting does not change the CLI limit.
 
-The client uses a 20-second network timeout. Do not publish `.env` or include your API key in a prompt.
+The command-line application's current model and budget settings are defined in `src/main.py`:
+
+| Setting | Current value | Purpose |
+| --- | ---: | --- |
+| Model context window | `32000` tokens | Maximum combined estimated input and requested output tokens. |
+| Model maximum output | `8000` tokens | Highest output-token limit allowed for the configured model. |
+| Input price | `$2` per million tokens | Used to estimate prompt cost. |
+| Output price | `$10` per million tokens | Used to estimate output cost. |
+| Requested output limit | `2000` tokens | Output limit passed to the Responses API by the CLI. |
+| Per-request budget | `$0.10` | Maximum estimated cost allowed before sending a request. |
+
+These values are currently set in code, not read from `.env`. Update the `ModelConfig`, requested output limit, and per-request budget in `src/main.py` to change them. The client uses a 20-second network timeout. Do not publish `.env` or include your API key in a prompt.
 
 ## Command-line usage
 
@@ -51,7 +62,9 @@ To read a prompt from a file:
 python -m src.main "$(cat prompt.txt)"
 ```
 
-The program sends the string as the `input` field to `client.responses.create`, using the model from `MODEL` and the token limit from `OUTPUT_TOKEN_LIMIT`.
+The program sends the string as the `input` field to `client.responses.create`, using the model from `MODEL` and the CLI output limit (`2000` tokens by default, configured in `src/main.py`).
+
+Before sending a CLI request, the application uses `TokenCounter` to estimate the prompt's token count for the configured model. `BudgetManager` then checks that the prompt plus requested output fit the model's context window, that the output limit does not exceed the model maximum, and that the estimated request cost stays within the per-request budget. Requests that fail these checks are not sent to the API.
 
 ## Prompt format
 
@@ -87,7 +100,7 @@ Returned fields:
 - `model`: the model that handled the request.
 - `response`: the text returned by the model.
 - `usage.inputTokens`, `usage.outputTokens`, `usage.totalTokens`: token counts. `totalTokens` is calculated by adding the input and output counts.
-- `durationMs`: request duration in milliseconds. Currently, this remains `0` for caught API exceptions.
+- `durationMs`: request duration in milliseconds, including when a caught exception occurs.
 - `status`: `success`, `providerFailure`, or `transportFailure`.
 - `error`: `null` on success; otherwise an object with `code`, `message`, and `cause`.
 
@@ -122,8 +135,8 @@ Caught OpenAI exceptions are returned as JSON with `status: "transportFailure"` 
 
 | Exception | Code used | Returned message |
 | --- | ---: | --- |
-| `APITimeoutError` | `408` | `Timeout, the response take to many time.` |
-| `APIConnectionError` | `e.status_code` | `The server could not be reached.` |
+| `APITimeoutError` | `null` | `Timeout, the response take to many time.` |
+| `APIConnectionError` | `null` | `The server could not be reached.` |
 | `AuthenticationError` | HTTP status from the exception | `OpenAI authentification failed, check your API key in OPENAI_API_KEY and retry.` |
 | `PermissionDeniedError` | HTTP status from the exception | `Permission Denied, make sure you have the right to execute this request` |
 | `NotFoundError` | HTTP status from the exception | `Request Not Found.` |
@@ -132,7 +145,7 @@ Caught OpenAI exceptions are returned as JSON with `status: "transportFailure"` 
 | `RateLimitError` | HTTP status from the exception | `A 429 status code was received; we should back off a bit.` |
 | Other `APIStatusError` | HTTP status from the exception | `Another non-200-range status code was received.` |
 
-`cause` is populated when the client receives one; otherwise it is `null`. A network connection error usually has no HTTP status code. Since the current handler reads `e.status_code` directly, this case may cause an uncaught exception and exit with code `1`. Missing required configuration, a missing prompt, or any other uncaught exception also exits with code `1`. A caught OpenAI error is printed as JSON and exits with code `0`.
+`cause` is populated for conflict, unprocessable-entity, and other status errors when the client provides one; otherwise it is `null`. Unexpected exceptions are also caught and returned as a `transportFailure` with a generic message. Missing required configuration or a missing prompt is handled by the CLI and exits with code `1`. A caught API error is printed as JSON and exits with code `1`.
 
 ## Using the client from Python
 
@@ -144,8 +157,41 @@ from src.llm_client import LLMClient
 
 client = OpenAI()  # reads OPENAI_API_KEY from the environment
 result = LLMClient(client).generate("Hello!")
-print(result.toJson())
+print(result.to_json())
 ```
+
+`TokenCounter` and `BudgetManager` can also be used directly:
+
+```python
+from decimal import Decimal
+
+from src.budget_manager import BudgetManager
+from src.models import ModelConfig
+from src.token_counter import TokenCounter
+
+config = ModelConfig(
+    name="gpt-5.2",
+    context_window=32000,
+    max_output_tokens=8000,
+    input_price_per_million=Decimal("2"),
+    output_price_per_million=Decimal("10"),
+)
+
+input_tokens = TokenCounter(config.name).count("Hello!")
+budget = BudgetManager().check(
+    input_tokens=input_tokens,
+    max_output_token=2000,
+    config=config,
+    remaining_budget=Decimal("0.10"),
+)
+
+if budget.allowed:
+    print(f"Estimated maximum cost: ${budget.estimated_max_cost_usd}")
+else:
+    print(budget.reason)
+```
+
+`BudgetManager.calculate_max_output_tokens()` can calculate an output limit bounded by the requested limit, the model's output and context limits, and the remaining budget.
 
 ## Tests
 

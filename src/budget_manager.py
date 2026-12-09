@@ -6,8 +6,8 @@ from src.models import ModelConfig
 
 class BudgetManager:
     def check(self, input_tokens: int, max_output_token: int, config: ModelConfig, remaining_budget: Decimal):
-        if (input_tokens < 0):
-            input_tokens = 0
+        if (input_tokens < 0 or max_output_token < 0):
+            raise Exception("Invalid input values")
 
         total_token: int = input_tokens + max_output_token
         cost_input: Decimal = (input_tokens * config.input_price_per_million) / 1000000
@@ -36,8 +36,6 @@ class BudgetManager:
             reason=reason
         )
 
-
-
     def calculate_max_output_tokens(
         self,
         input_tokens: int,
@@ -45,14 +43,14 @@ class BudgetManager:
         config: ModelConfig,
         remaining_budget: Decimal
     ) -> int:
-        if (input_tokens < 0):
-            input_tokens = 0
+        if (input_tokens < 0 or remaining_budget < Decimal("0")):
+            raise Exception("Invalid input values")
 
-        cost_input: Decimal = (input_tokens * config.input_price_per_million) / 1000000
-        max_output_price_per_million: Decimal = remaining_budget - cost_input
-        max_ouput_token = max_output_price_per_million * 100000
+        cost_input: Decimal = input_tokens * (config.input_price_per_million / 1000000) # 0.056
+        max_output_price_per_million: Decimal = remaining_budget - cost_input # 0.034
+        remaining_ouput_token_budget = max_output_price_per_million * (1000000 / config.output_price_per_million) # 3400
 
-        if (max_ouput_token > requested_output_tokens):
-            return requested_output_tokens
+        remaining_context = config.context_window - input_tokens;
 
-        return max_ouput_token
+        max_ouput_token = min(requested_output_tokens, config.max_output_tokens, remaining_context, remaining_ouput_token_budget)
+        return int(max(max_ouput_token, 0))

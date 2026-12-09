@@ -1,3 +1,4 @@
+from decimal import Decimal
 import logging
 import os
 import sys
@@ -14,7 +15,6 @@ from src.token_counter import TokenCounter
 load_dotenv()
 
 logger = logging.getLogger(__name__)
-modelConfig = ModelConfig("lab-model-v1", 32000, 8000, 2, 10)
 budgetManager = BudgetManager()
 
 class App:
@@ -49,7 +49,7 @@ class App:
             return False
 
         count = token_counter.count(prompt)
-        cost = budgetManager.check(count, self.requested_output_token, modelConfig, self.limit_cost_per_request)
+        cost = budgetManager.check(count, self.requested_output_token, self.model_config, self.limit_cost_per_request)
         if (cost.allowed == False):
             logger.exception("The cost exceed the limit for one request")
             return False
@@ -65,7 +65,7 @@ class App:
         client = OpenAI(api_key=key, timeout=20.0, max_retries=2)
 
         llm_client = LLMClient(client)
-        llm_response: LLMResult = llm_client.generate(prompt)
+        llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token)
 
         sys.stdout.write(llm_response.to_json())
 
@@ -74,7 +74,6 @@ class App:
 
         return 0
         
-
 if __name__ == "__main__":
 
     if (len(sys.argv) <= 1):

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock
 
 from src.main import App
 from src.models import ModelConfig
@@ -15,5 +16,8 @@ class TestAppRunner(unittest.TestCase):
         passed = app.verify_cost(prompt)
         self.assertFalse(passed)
 
+        app.generate_response = MagicMock(return_value=1)
+
         res = app.execute(prompt)
         self.assertEqual(res, 1)
+        app.generate_response.assert_not_called()
