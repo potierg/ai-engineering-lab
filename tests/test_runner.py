@@ -8,6 +8,8 @@ import openai
 from src.llm_client import LLMClient
 from src.models import LLMResult
 
+model = "gpt-5.4"
+
 class TestRunner(unittest.TestCase):
 
     def test_complete_response(self):
@@ -25,7 +27,7 @@ class TestRunner(unittest.TestCase):
         client = OpenAI(api_key="1234")
         client.responses.create = MagicMock(return_value=response)
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'success')
@@ -50,7 +52,7 @@ class TestRunner(unittest.TestCase):
         client = OpenAI(api_key="1234")
         client.responses.create = MagicMock(return_value=response)
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'providerFailure')
@@ -75,7 +77,7 @@ class TestRunner(unittest.TestCase):
         client = OpenAI(api_key="1234")
         client.responses.create = MagicMock(return_value=response)
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'providerFailure')
@@ -97,7 +99,7 @@ class TestRunner(unittest.TestCase):
         client = OpenAI(api_key="1234")
         client.responses.create = MagicMock(return_value=response)
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'providerFailure')
@@ -110,7 +112,7 @@ class TestRunner(unittest.TestCase):
             request=MagicMock()
         ))
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'transportFailure')
@@ -131,7 +133,7 @@ class TestRunner(unittest.TestCase):
             body=None
         ))
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'transportFailure')
@@ -151,7 +153,7 @@ class TestRunner(unittest.TestCase):
             body=None
         ))
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'transportFailure')
@@ -167,7 +169,7 @@ class TestRunner(unittest.TestCase):
         client = OpenAI(api_key="1234")
         client.responses.create = MagicMock(side_effect=ValueError("message d’erreur"))
 
-        llmClient = LLMClient(client)
+        llmClient = LLMClient(client, model)
         llmResponse: LLMResult = llmClient.generate("Test")
 
         self.assertEqual(llmResponse.status, 'transportFailure')

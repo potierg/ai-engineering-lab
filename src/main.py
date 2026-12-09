@@ -20,7 +20,7 @@ budgetManager = BudgetManager()
 class App:
     model_config: ModelConfig | None
     requested_output_token: int = 0
-    limit_cost_per_request: int = 0
+    limit_cost_per_request: Decimal = Decimal('0')
 
     def set_model_config(self, model_config: ModelConfig):
         self.model_config = model_config
@@ -28,7 +28,7 @@ class App:
     def set_requested_output_token(self, requested_output_token: int):
         self.requested_output_token = requested_output_token
 
-    def set_limit_cost_per_request(self, limit_cost_per_request: int):
+    def set_limit_cost_per_request(self, limit_cost_per_request: Decimal):
         self.limit_cost_per_request = limit_cost_per_request
 
     def execute(self, prompt: str) :
@@ -64,7 +64,7 @@ class App:
 
         client = OpenAI(api_key=key, timeout=20.0, max_retries=2)
 
-        llm_client = LLMClient(client)
+        llm_client = LLMClient(client, self.model_config.name)
         llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token)
 
         sys.stdout.write(llm_response.to_json())
@@ -88,7 +88,7 @@ if __name__ == "__main__":
         logger.exception("The MODEL is not set in env vars")
         sys.exit(1)
 
-    app.set_model_config(ModelConfig(model, 32000, 8000, 2, 10))
+    app.set_model_config(ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10")))
     app.set_requested_output_token(2000)
-    app.set_limit_cost_per_request(0.10)
+    app.set_limit_cost_per_request(Decimal("0.10"))
     sys.exit(app.execute(prompt))

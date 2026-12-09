@@ -10,17 +10,18 @@ from src.models import LLMResult
 logger = logging.getLogger(__name__)
 
 class LLMClient:
+    model: str;
     llmClient: OpenAI;
 
-    def __init__(self, llmClient: OpenAI):
+    def __init__(self, llmClient: OpenAI, model: str):
         self.llmClient = llmClient
+        self.model = model
         pass
 
 
     def generate(self, prompt: str, limit_output_token: int | None = None) -> LLMResult:
         start = perf_counter()
 
-        model = os.getenv("MODEL")
         if (limit_output_token == None):
             limit_output_token: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
 
@@ -29,7 +30,7 @@ class LLMClient:
 
         try:
             openAiResponse = self.llmClient.responses.create(
-                model=model,
+                model=self.model,
                 input=prompt,
                 max_output_tokens=limit_output_token
             )
