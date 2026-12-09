@@ -24,6 +24,7 @@ class LLMClient:
         limit_output_token: int = int(os.getenv("OUTPUT_TOKEN_LIMIT", "5000"))
 
         result = LLMResult()
+        openAiResponse = None
 
         try:
             openAiResponse = self.llmClient.responses.create(
@@ -50,14 +51,11 @@ class LLMClient:
         except openai.APIConnectionError as e:
             result.set_transport_error(None, "The server could not be reached.")
         else:
-            # Traitement de la réponse obtenue
-            result.set_result(openAiResponse, 0.0)
+            result.set_transport_error(None, "An error happened.")
         finally:
             end = perf_counter()
-            if result.status != None:
-                result.set_duration_ms((end - start) * 1000)
-            else :
-                result.set_result(openAiResponse, (end - start) * 1000)
+            result.set_duration_ms((end - start) * 1000)
 
+        if (openAiResponse != None):
+            result.set_result(openAiResponse, (end - start) * 1000)
         return result;
-
