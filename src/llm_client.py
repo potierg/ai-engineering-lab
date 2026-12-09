@@ -32,6 +32,8 @@ class LLMClient:
                 input=prompt,
                 max_output_tokens=limit_output_token
             )
+            result.set_result(openAiResponse, 0)
+
         except openai.APITimeoutError as e:
             result.set_transport_error(None, "Timeout, the response take to many time.")
         except openai.AuthenticationError as e:
@@ -50,12 +52,11 @@ class LLMClient:
             result.set_transport_error(e.status_code, "Another non-200-range status code was received.", e.__cause__)
         except openai.APIConnectionError as e:
             result.set_transport_error(None, "The server could not be reached.")
-        else:
+        except Exception as e:
             result.set_transport_error(None, "An error happened.")
+
         finally:
             end = perf_counter()
             result.set_duration_ms((end - start) * 1000)
 
-        if (openAiResponse != None):
-            result.set_result(openAiResponse, (end - start) * 1000)
-        return result;
+        return result

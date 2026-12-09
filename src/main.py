@@ -6,15 +6,57 @@ import traceback
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from src.budget_manager import BudgetManager
 from src.llm_client import LLMClient
-from src.models import LLMResult
+from src.models import LLMResult, ModelConfig
+from src.token_counter import TokenCounter
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+modelConfig = ModelConfig("lab-model-v1", 32000, 8000, 2, 10)
+budgetManager = BudgetManager()
 
-def execute(prompt: str) :
-    try :
+class App:
+    model_config: ModelConfig | None
+    requested_output_token: int = 0
+    limit_cost_per_request: int = 0
+
+    def set_model_config(self, model_config: ModelConfig):
+        self.model_config = model_config
+
+    def set_requested_output_token(self, requested_output_token: int):
+        self.requested_output_token = requested_output_token
+
+    def set_limit_cost_per_request(self, limit_cost_per_request: int):
+        self.limit_cost_per_request = limit_cost_per_request
+
+    def execute(self, prompt: str) :
+        try :
+            if (self.verify_cost(prompt) == False):
+                return 1
+
+            return self.generate_response(prompt)
+
+        except Exception as e:
+            logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
+            logger.exception(traceback.format_exc())
+            return 1
+
+    def verify_cost(self, prompt: str) -> bool:
+        token_counter = TokenCounter(self.model_config.name)
+        if (token_counter.is_valid() == False):
+            return False
+
+        count = token_counter.count(prompt)
+        cost = budgetManager.check(count, self.requested_output_token, modelConfig, self.limit_cost_per_request)
+        if (cost.allowed == False):
+            logger.exception("The cost exceed the limit for one request")
+            return False
+
+        return True
+
+    def generate_response(self, prompt: str) :
         key = os.getenv("OPENAI_API_KEY")
         if (key == None) :
             logger.exception("The OPENAI_API_KEY is not set in env vars")
@@ -31,17 +73,23 @@ def execute(prompt: str) :
             return 1
 
         return 0
-
-    except Exception as e:
-        logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
-        logger.exception(traceback.format_exc())
-        return 1
-
+        
 
 if __name__ == "__main__":
+
     if (len(sys.argv) <= 1):
         sys.stderr.write("The prompt is missing\n")
         sys.exit(1)
 
     prompt = sys.argv[1];
-    sys.exit(execute(prompt))
+    app = App()
+    model = os.getenv("MODEL")
+
+    if (model == None) :
+        logger.exception("The MODEL is not set in env vars")
+        sys.exit(1)
+
+    app.set_model_config(ModelConfig(model, 32000, 8000, 2, 10))
+    app.set_requested_output_token(2000)
+    app.set_limit_cost_per_request(0.10)
+    sys.exit(app.execute(prompt))

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import dataclasses
+from decimal import Decimal
 import json
 import logging
 
@@ -101,3 +102,20 @@ class LLMResult:
 
     def to_json(self):
         return json.dumps(dataclasses.asdict(self));
+
+
+@dataclass
+class ModelConfig:
+    name: str
+    context_window: int
+    max_output_tokens: int
+    input_price_per_million: Decimal
+    output_price_per_million: Decimal
+
+    def __init__(self, name: str, context_window: int, max_output_tokens: int, input_price_per_million: Decimal, output_price_per_million: Decimal):
+        self.name = name
+        self.context_window = context_window
+        self.max_output_tokens = max_output_tokens
+        self.input_price_per_million = input_price_per_million
+        self.output_price_per_million = output_price_per_million
+        pass

@@ -8,7 +8,7 @@ import openai
 from src.llm_client import LLMClient
 from src.models import LLMResult
 
-class TestStringMethods(unittest.TestCase):
+class TestRunner(unittest.TestCase):
 
     def test_complete_response(self):
         response = SimpleNamespace(
@@ -157,6 +157,22 @@ class TestStringMethods(unittest.TestCase):
         self.assertEqual(llmResponse.status, 'transportFailure')
         self.assertEqual(llmResponse.error.code, 422)
         self.assertEqual(llmResponse.error.message, "UnprocessableEntityError.")
+        self.assertIsNone(llmResponse.error.cause)
+
+    def test_unexpected_error(self):
+        http_response = MagicMock()
+        http_response.status_code = 422
+        http_response.request = MagicMock()
+
+        client = OpenAI(api_key="1234")
+        client.responses.create = MagicMock(side_effect=ValueError("message d’erreur"))
+
+        llmClient = LLMClient(client)
+        llmResponse: LLMResult = llmClient.generate("Test")
+
+        self.assertEqual(llmResponse.status, 'transportFailure')
+        self.assertEqual(llmResponse.error.code, None)
+        self.assertEqual(llmResponse.error.message, "An error happened.")
         self.assertIsNone(llmResponse.error.cause)
 
 
