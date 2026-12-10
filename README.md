@@ -62,9 +62,42 @@ To read a prompt from a file:
 python -m src.main "$(cat prompt.txt)"
 ```
 
-The program sends the string as the `input` field to `client.responses.create`, using the model from `MODEL` and the CLI output limit (`2000` tokens by default, configured in `src/main.py`).
+The supplied string becomes the user item in the assembled context sent as the `input` field to `client.responses.create`. The request uses the model from `MODEL` and the CLI output limit (`2000` tokens by default, configured in `src/main.py`).
 
-Before sending a CLI request, the application uses `TokenCounter` to estimate the prompt's token count for the configured model. `BudgetManager` then checks that the prompt plus requested output fit the model's context window, that the output limit does not exceed the model maximum, and that the estimated request cost stays within the per-request budget. Requests that fail these checks are not sent to the API.
+Before sending a CLI request, `App` builds a context from a required system instruction and the required user prompt. `ContextManager` assembles that context and counts its tokens with `TokenCounter`. `BudgetManager` then checks that the assembled input plus requested output fit the model's context window, that the output limit does not exceed the model maximum, and that the estimated request cost stays within the per-request budget. Requests that fail these checks are not sent to the API. The application writes context-selection metrics to standard output before the API result.
+
+## Context management
+
+`ContextManager` selects and assembles text items before a request. Each `ContextItem` in `src.models` contains:
+
+- `identifier`: a unique ID within the input list.
+- `role`: a `ContextRole` such as `SYSTEM`, `USER`, `HISTORY`, `TOOL_RESULT`, or `SOURCE_CODE`.
+- `content`: the text to include.
+- `priority`: the item's selection priority.
+- `required`: whether the item must fit for the context to be allowed.
+
+Call `ContextManager.build(items, max_input_tokens)` with a `TokenCounter` for the chosen model. The manager orders items using required status and priority, assembles the selected content as role-tagged text, and continues considering later items when an optional item does not fit. Repeated content among optional items is included only once. A negative token budget or duplicate identifier raises `ValueError`; if required content does not fit, the result has `allowed=False` and a reason.
+
+The returned `ContextBuildResult` provides the exact assembled `content`, its `input_tokens`, `budget_left`, the selected and excluded items, and the `allowed` decision. Its `metrics` include the original and selected token counts, number of excluded items, token savings, and the savings ratio (`token_savings_percent`, from `0` to `1`). The CLI currently creates two required items: a system instruction and the supplied prompt.
+
+Example:
+
+```python
+from src.context_manager import ContextManager
+from src.models import ContextItem, ContextRole
+from src.token_counter import TokenCounter
+
+items = [
+    ContextItem("instruction", ContextRole.SYSTEM, "Answer clearly.", 100, True),
+    ContextItem("question", ContextRole.USER, "What is an API?", 100, True),
+    ContextItem("history", ContextRole.HISTORY, "Earlier conversation...", 20, False),
+]
+result = ContextManager(TokenCounter("gpt-5.2")).build(items, max_input_tokens=32000)
+
+if result.allowed:
+    print(result.content)
+    print(result.metrics)
+```
 
 ## Prompt format
 
@@ -156,7 +189,7 @@ from openai import OpenAI
 from src.llm_client import LLMClient
 
 client = OpenAI()  # reads OPENAI_API_KEY from the environment
-result = LLMClient(client).generate("Hello!")
+result = LLMClient(client, "gpt-4").generate("Hello!")
 print(result.to_json())
 ```
 
@@ -199,4 +232,11 @@ Run the tests with:
 
 ```bash
 python -m pytest -q
+```
+
+Run only the context manager tests, or a single scenario, with:
+
+```bash
+python -m pytest -s tests/test_context_manager.py
+python -m pytest -s tests/test_context_manager.py::TestContextManager::test_scenario_A
 ```

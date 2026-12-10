@@ -177,6 +177,5 @@ class TestRunner(unittest.TestCase):
         self.assertEqual(llmResponse.error.message, "An error happened.")
         self.assertIsNone(llmResponse.error.cause)
 
-
 if __name__ == '__main__':
     unittest.main()

@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 import dataclasses
 from decimal import Decimal
+from enum import Enum
 import json
 import logging
+from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
 
@@ -119,3 +121,30 @@ class ModelConfig:
         self.input_price_per_million = input_price_per_million
         self.output_price_per_million = output_price_per_million
         pass
+
+
+class ContextRole(Enum):
+    SYSTEM = "system"
+    USER = "user"
+    HISTORY = "history"
+    TOOL_RESULT = "tool_result"
+    SOURCE_CODE = "source_code"
+
+@dataclass(frozen=True)
+class ContextItem:
+    identifier: str
+    role: ContextRole
+    content: str
+    priority: int
+    required: bool
+
+@dataclass(frozen=True)
+class ContextBuildResult:
+    content: str
+    input_tokens: int
+    budget_left: int
+    selected_items: tuple[ContextItem]
+    excluded_items: tuple[ContextItem]
+    allowed: bool
+    reason: str | None
+    metrics: SimpleNamespace

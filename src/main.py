@@ -1,4 +1,5 @@
 from decimal import Decimal
+import json
 import logging
 import os
 import sys
@@ -8,8 +9,9 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from src.budget_manager import BudgetManager
+from src.context_manager import ContextManager
 from src.llm_client import LLMClient
-from src.models import LLMResult, ModelConfig
+from src.models import ContextItem, ContextRole, LLMResult, ModelConfig
 from src.token_counter import TokenCounter
 
 load_dotenv()
@@ -21,9 +23,11 @@ class App:
     model_config: ModelConfig | None
     requested_output_token: int = 0
     limit_cost_per_request: Decimal = Decimal('0')
+    token_counter: TokenCounter
 
     def set_model_config(self, model_config: ModelConfig):
         self.model_config = model_config
+        self.token_counter = TokenCounter(self.model_config.name)
 
     def set_requested_output_token(self, requested_output_token: int):
         self.requested_output_token = requested_output_token
@@ -32,23 +36,41 @@ class App:
         self.limit_cost_per_request = limit_cost_per_request
 
     def execute(self, prompt: str) :
+        if self.model_config == None:
+            logger.exception("Please config a model before execute")
+            return 1
+
         try :
-            if (self.verify_cost(prompt) == False):
+            context_items: list[ContextItem] = [
+                ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
+                ContextItem("description", ContextRole.USER, prompt, 100, True),
+            ]
+
+            context_manager = ContextManager(self.token_counter)
+            result_context_manager = context_manager.build(context_items, self.model_config.context_window)
+
+            def get_obj_dict(obj):
+                return obj.__dict__
+            sys.stdout.write(json.dumps(result_context_manager.metrics, default=get_obj_dict))
+
+            if (result_context_manager.allowed == False):
                 return 1
 
-            return self.generate_response(prompt)
+            if (self.verify_cost(result_context_manager.content) == False):
+                return 1
+
+            return self.generate_response(result_context_manager.content)
 
         except Exception as e:
             logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
             logger.exception(traceback.format_exc())
             return 1
 
-    def verify_cost(self, prompt: str) -> bool:
-        token_counter = TokenCounter(self.model_config.name)
-        if (token_counter.is_valid() == False):
+    def verify_cost(self, context: str) -> bool:
+        if (self.token_counter.is_valid() == False):
             return False
 
-        count = token_counter.count(prompt)
+        count = self.token_counter.count(context)
         cost = budgetManager.check(count, self.requested_output_token, self.model_config, self.limit_cost_per_request)
         if (cost.allowed == False):
             logger.exception("The cost exceed the limit for one request")
