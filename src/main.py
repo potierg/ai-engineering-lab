@@ -24,6 +24,8 @@ class App:
     requested_output_token: int = 0
     limit_cost_per_request: Decimal = Decimal('0')
     token_counter: TokenCounter
+    input_budget: int = 0
+    metrics = {}
 
     def set_model_config(self, model_config: ModelConfig):
         self.model_config = model_config
@@ -34,6 +36,9 @@ class App:
 
     def set_limit_cost_per_request(self, limit_cost_per_request: Decimal):
         self.limit_cost_per_request = limit_cost_per_request
+
+    def set_input_budget(self, input_budget: int):
+        self.input_budget = input_budget
 
     def execute(self, prompt: str) :
         if self.model_config == None:
@@ -47,11 +52,11 @@ class App:
             ]
 
             context_manager = ContextManager(self.token_counter)
-            result_context_manager = context_manager.build(context_items, self.model_config.context_window)
+            result_context_manager = context_manager.build(context_items, self.input_budget)
+            self.metrics = result_context_manager.metrics
 
             def get_obj_dict(obj):
                 return obj.__dict__
-            sys.stdout.write(json.dumps(result_context_manager.metrics, default=get_obj_dict))
 
             if (result_context_manager.allowed == False):
                 return 1
@@ -89,7 +94,8 @@ class App:
         llm_client = LLMClient(client, self.model_config.name)
         llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token)
 
-        sys.stdout.write(llm_response.to_json())
+        llm_response.set_metrics(self.metrics)
+        sys.stdout.write(llm_response)
 
         if llm_response.error != None:
             return 1
@@ -113,4 +119,5 @@ if __name__ == "__main__":
     app.set_model_config(ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10")))
     app.set_requested_output_token(2000)
     app.set_limit_cost_per_request(Decimal("0.10"))
+    app.set_input_budget(24000)
     sys.exit(app.execute(prompt))

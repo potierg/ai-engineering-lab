@@ -254,8 +254,9 @@ class TestContextManager(unittest.TestCase):
         self.assertEqual(result.input_tokens, 6540)
         self.assertEqual(len(result.selected_items), 4)
         self.assertEqual(list(map(lambda x: x.identifier, result.selected_items)), ["instruction", "ticket", "source_code_1", "tests"])
-        self.assertEqual(len(result.excluded_items), 1)
-        self.assertEqual(list(map(lambda x: x.identifier, result.excluded_items)), ["source_code_2"])
+        self.assertEqual(len(result.duplicate_items), 1)
+        self.assertEqual(list(map(lambda x: x.identifier, result.duplicate_items)), ["source_code_2"])
+        self.assertEqual(len(result.excluded_items), 0)
         pass
 
 

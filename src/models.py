@@ -46,6 +46,11 @@ class LLMResult:
     status: str | None = None
     error: LLMResultError | None = None
 
+    metrics = {}
+
+    def set_metrics(self, metrics):
+        self.metrics = metrics
+
     def set_result(self, openai_response, duration_ms: float):
         self.model = openai_response.model
 
@@ -102,7 +107,8 @@ class LLMResult:
 
         print(json.dumps(dataclasses.asdict(self), indent=4))
 
-    def to_json(self):
+    def to_json(self, metrics):
+        self.metrics = metrics
         return json.dumps(dataclasses.asdict(self));
 
 
@@ -144,6 +150,7 @@ class ContextBuildResult:
     input_tokens: int
     budget_left: int
     selected_items: tuple[ContextItem]
+    duplicate_items: tuple[ContextItem]
     excluded_items: tuple[ContextItem]
     allowed: bool
     reason: str | None

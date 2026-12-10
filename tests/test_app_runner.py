@@ -9,6 +9,7 @@ class TestAppRunner(unittest.TestCase):
         app = App()
         app.set_requested_output_token(10000)
         app.set_limit_cost_per_request(0.01)
+        app.set_input_budget(24000)
         app.set_model_config(ModelConfig("gpt-5.4", 20000, 2000, 10, 15))
 
         prompt = "This prompt is not gonna work";
@@ -27,7 +28,8 @@ class TestAppRunner(unittest.TestCase):
         app = App()
         app.set_requested_output_token(10000)
         app.set_limit_cost_per_request(0.01)
-        app.set_model_config(ModelConfig("gpt-5.4", 30, 20, 10, 15))
+        app.set_input_budget(30)
+        app.set_model_config(ModelConfig("gpt-5.4", 30000, 20, 10, 15))
 
         prompt = "This prompt is not gonna work. The context will be too big for allowed any transaction";
 
@@ -44,6 +46,7 @@ class TestAppRunner(unittest.TestCase):
         app = App()
         app.set_requested_output_token(100)
         app.set_limit_cost_per_request(0.01)
+        app.set_input_budget(24000)
         app.set_model_config(ModelConfig("gpt-5.4", 30000, 2000, 10, 15))
 
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";

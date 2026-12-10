@@ -24,28 +24,27 @@ class ContextManager:
         if (len(items_identifiers) != len(unique_identifiers)):
             raise ValueError("Duplicate identifiers founded in the items list")
 
-        def sort_by_required_and_priority(e: ContextItem):
-            return (1000 if e.required == True else 0) + e.priority
-
-        items.sort(key=sort_by_required_and_priority, reverse=True)
+        sorted_items = sorted(items, key=lambda tup:(tup.required, tup.priority), reverse=True)
 
         allowed = True
         reason = None
         selected_items: list[ContextItem] = []
+        duplicate_items: list[ContextItem] = []
         budget_left = max_input_tokens
 
-        content_hash_seen: list[int] = []
+        content_hash_seen: set[str] = set([])
     
-        for item in items:
+        for item in sorted_items:
             if budget_left < 0:
                 break
 
-            hash_content: int = int(hashlib.sha256(item.content.encode('utf-8')).hexdigest(), 16) % 10**8
+            hash_content = item.role.value + "-" + item.content
 
             if item.required == False and hash_content in content_hash_seen:
+                duplicate_items.append(item)
                 continue
 
-            content_hash_seen.append(hash_content)
+            content_hash_seen.add(hash_content)
 
             tmp_selected_items = list(selected_items)
             tmp_selected_items.append(item)
@@ -53,7 +52,7 @@ class ContextManager:
             tmp_content = self.assemble_content(tmp_selected_items)
             token_cost_with_assembly = self.token_counter.count(tmp_content)
 
-            if (item.required and budget_left < token_cost_with_assembly):
+            if (item.required and max_input_tokens < token_cost_with_assembly):
                 allowed = False
                 reason = "A required item cannot be selected"
                 break
@@ -66,17 +65,18 @@ class ContextManager:
             pass
 
         selected_items_identifiers = list(map(lambda x: x.identifier, selected_items))
+        duplicate_items_identifiers = list(map(lambda x: x.identifier, duplicate_items))
         excluded_items: list[ContextItem] = []
 
         for item in items:
-            if item.identifier not in selected_items_identifiers:
+            if item.identifier not in selected_items_identifiers and item.identifier not in duplicate_items_identifiers:
                 excluded_items.append(item)
 
         content = self.assemble_content(selected_items)
         input_token = self.token_counter.count(content)
         metrics = self.build_metrics(self.token_counter.count(self.assemble_content(items)), input_token, len(excluded_items))
 
-        return ContextBuildResult(content, input_token, budget_left, selected_items, excluded_items, allowed, reason, metrics)
+        return ContextBuildResult(content, input_token, budget_left, tuple(selected_items), tuple(duplicate_items), tuple(excluded_items), allowed, reason, metrics)
 
     def build_metrics(self, original_input_tokens: int, selected_input_tokens: int, excluded_items_count: int) -> SimpleNamespace:
 

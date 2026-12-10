@@ -38,13 +38,14 @@ The command-line application's current model and budget settings are defined in 
 | Setting | Current value | Purpose |
 | --- | ---: | --- |
 | Model context window | `32000` tokens | Maximum combined estimated input and requested output tokens. |
+| Input context budget | `24000` tokens | Maximum assembled input context considered by `ContextManager`. |
 | Model maximum output | `8000` tokens | Highest output-token limit allowed for the configured model. |
 | Input price | `$2` per million tokens | Used to estimate prompt cost. |
 | Output price | `$10` per million tokens | Used to estimate output cost. |
 | Requested output limit | `2000` tokens | Output limit passed to the Responses API by the CLI. |
 | Per-request budget | `$0.10` | Maximum estimated cost allowed before sending a request. |
 
-These values are currently set in code, not read from `.env`. Update the `ModelConfig`, requested output limit, and per-request budget in `src/main.py` to change them. The client uses a 20-second network timeout. Do not publish `.env` or include your API key in a prompt.
+These values are currently set in code, not read from `.env`. Update the model configuration, input budget, requested output limit, and per-request budget in `src/main.py` to change them. The client uses a 20-second network timeout and retries API requests up to two times. Do not publish `.env` or include your API key in a prompt.
 
 ## Command-line usage
 
@@ -64,7 +65,7 @@ python -m src.main "$(cat prompt.txt)"
 
 The supplied string becomes the user item in the assembled context sent as the `input` field to `client.responses.create`. The request uses the model from `MODEL` and the CLI output limit (`2000` tokens by default, configured in `src/main.py`).
 
-Before sending a CLI request, `App` builds a context from a required system instruction and the required user prompt. `ContextManager` assembles that context and counts its tokens with `TokenCounter`. `BudgetManager` then checks that the assembled input plus requested output fit the model's context window, that the output limit does not exceed the model maximum, and that the estimated request cost stays within the per-request budget. Requests that fail these checks are not sent to the API. The application writes context-selection metrics to standard output before the API result.
+Before sending a CLI request, `App` builds a context from a required system instruction and the required user prompt. `ContextManager` selects and assembles the input within the configured input budget, then `TokenCounter` estimates its tokens. `BudgetManager` checks that the assembled input plus requested output fit the model's context window, that the output limit does not exceed the model maximum, and that the estimated request cost stays within the per-request budget. Requests that fail these checks are not sent to the API. `ContextBuildResult` exposes context-selection metrics; the response JSON fields are described below.
 
 ## Context management
 
@@ -76,9 +77,9 @@ Before sending a CLI request, `App` builds a context from a required system inst
 - `priority`: the item's selection priority.
 - `required`: whether the item must fit for the context to be allowed.
 
-Call `ContextManager.build(items, max_input_tokens)` with a `TokenCounter` for the chosen model. The manager orders items using required status and priority, assembles the selected content as role-tagged text, and continues considering later items when an optional item does not fit. Repeated content among optional items is included only once. A negative token budget or duplicate identifier raises `ValueError`; if required content does not fit, the result has `allowed=False` and a reason.
+Call `ContextManager.build(items, max_input_tokens)` with a `TokenCounter` for the chosen model. The manager sorts a copy of the input list by required status and priority, assembles the selected content as role-tagged text, and continues considering later items when an optional item does not fit. An optional item with the same role and content as an earlier item is reported as a duplicate and not selected; required items are retained even when their content repeats. A negative token budget or duplicate identifier raises `ValueError`; if required content does not fit, the result has `allowed=False` and a reason.
 
-The returned `ContextBuildResult` provides the exact assembled `content`, its `input_tokens`, `budget_left`, the selected and excluded items, and the `allowed` decision. Its `metrics` include the original and selected token counts, number of excluded items, token savings, and the savings ratio (`token_savings_percent`, from `0` to `1`). The CLI currently creates two required items: a system instruction and the supplied prompt.
+The returned `ContextBuildResult` provides the exact assembled `content`, its `input_tokens`, `budget_left`, selected items, duplicate items, excluded items, the `allowed` decision, and an optional `reason`. Duplicate optional items are listed separately from items excluded because they did not fit. Its `metrics` include original and selected token counts, excluded item count, token savings, and the savings ratio (`token_savings_percent`, from `0` to `1`). The CLI currently creates two required items: a system instruction and the supplied prompt. See [the context manager design notes](docs/day-04-design.md) for its invariants.
 
 Example:
 
@@ -101,7 +102,7 @@ if result.allowed:
 
 ## Prompt format
 
-The prompt is free-form text. The client does not build messages with `system`, `user`, or `assistant` roles, and it does not require JSON output. Include your instructions, context, and desired response format directly in the prompt.
+The prompt is free-form text. `ContextManager` wraps the CLI prompt in role-tagged text such as `[system]` and `[user]`; the API receives this assembled text in its `input` field, rather than a structured list of role messages. The client does not require JSON output. Include your instructions, context, and desired response format directly in the prompt.
 
 Example:
 
@@ -118,11 +119,11 @@ Standard output contains a compact JSON object. A completed response has this sh
   "model": "gpt-5.2",
   "response": "An API lets two software applications communicate.",
   "usage": {
-    "inputTokens": 18,
-    "outputTokens": 12,
-    "totalTokens": 30
+    "input_token": 18,
+    "output_token": 12,
+    "total_token": 30
   },
-  "durationMs": 842.6,
+  "duration_ms": 842.6,
   "status": "success",
   "error": null
 }
@@ -132,8 +133,8 @@ Returned fields:
 
 - `model`: the model that handled the request.
 - `response`: the text returned by the model.
-- `usage.inputTokens`, `usage.outputTokens`, `usage.totalTokens`: token counts. `totalTokens` is calculated by adding the input and output counts.
-- `durationMs`: request duration in milliseconds, including when a caught exception occurs.
+- `usage.input_token`, `usage.output_token`, `usage.total_token`: token counts. `total_token` is calculated by adding the input and output counts.
+- `duration_ms`: request duration in milliseconds, including when a caught exception occurs.
 - `status`: `success`, `providerFailure`, or `transportFailure`.
 - `error`: `null` on success; otherwise an object with `code`, `message`, and `cause`.
 
@@ -148,11 +149,11 @@ Example of an incomplete response:
   "model": "gpt-5.2",
   "response": "The partial response...",
   "usage": {
-    "inputTokens": 18,
-    "outputTokens": 1000,
-    "totalTokens": 1018
+    "input_token": 18,
+    "output_token": 1000,
+    "total_token": 1018
   },
-  "durationMs": 842.6,
+  "duration_ms": 842.6,
   "status": "providerFailure",
   "error": {
     "code": 200,
@@ -182,7 +183,7 @@ Caught OpenAI exceptions are returned as JSON with `status: "transportFailure"` 
 
 ## Using the client from Python
 
-`LLMClient` accepts an OpenAI client. Its `generate()` method takes a prompt and returns an `LLMResult`:
+`LLMClient` accepts an OpenAI client and an explicit model name. Its `generate()` method takes the assembled prompt and an optional output-token limit; when omitted, it uses `OUTPUT_TOKEN_LIMIT` (default `5000`):
 
 ```python
 from openai import OpenAI
