@@ -5,6 +5,8 @@ from enum import Enum
 import json
 import logging
 
+from pydantic import BaseModel, Field, ValidationError
+
 logger = logging.getLogger(__name__)
 
 class ContextRole(Enum):
@@ -160,3 +162,15 @@ class ModelConfig:
         self.input_price_per_million = input_price_per_million
         self.output_price_per_million = output_price_per_million
         pass
+
+class Category(str, Enum):
+    bug = "bug"
+    feature = "feature"
+    maintenance = "maintenance"
+
+
+class TicketClassification(BaseModel):
+    ticket_id: str = Field(..., frozen=True)
+    category: Category
+    confidence: float = Field(ge=0, le=1)
+    summary: str = Field(min_length=1)
