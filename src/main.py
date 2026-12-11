@@ -4,6 +4,7 @@ import logging
 import os
 import sys
 import traceback
+from typing import Any
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -11,7 +12,7 @@ from openai import OpenAI
 from src.budget_manager import BudgetManager
 from src.context_manager import ContextManager
 from src.llm_client import LLMClient
-from src.models import ContextItem, ContextRole, LLMResult, ModelConfig
+from src.models import CodeReviewResult, ContextItem, ContextRole, LLMResult, ModelConfig, TicketAnalysis
 from src.token_counter import TokenCounter
 
 load_dotenv()
@@ -36,16 +37,20 @@ class App:
         self.limit_cost_per_request = limit_cost_per_request
         self.input_budget = input_budget
 
-    def execute(self, prompt: str) :
-        if self.model_config == None:
-            logger.exception("Please config a model before execute")
-            return 1
+    def execute_prompt(self, prompt: str) :
+        context_items: tuple[ContextItem] = (
+            ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
+            ContextItem("description", ContextRole.USER, prompt, 100, True),
+        )
 
+        return self.execute_context(context_items)
+
+    def execute_context(self, context_items: tuple[ContextItem], structured_type: Any = None):
         try :
-            context_items: tuple[ContextItem] = (
-                ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
-                ContextItem("description", ContextRole.USER, prompt, 100, True),
-            )
+            if self.model_config == None:
+                logger.exception("Please config a model before execute")
+                return 1
+
 
             context_manager = ContextManager(self.token_counter)
             result_context_manager = context_manager.build(context_items, self.input_budget)
@@ -57,7 +62,7 @@ class App:
             if (self.verify_cost(result_context_manager.content) == False):
                 return 1
 
-            return self.generate_response(result_context_manager.content)
+            return self.generate_response(result_context_manager.content, structured_type)
 
         except Exception as e:
             logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
@@ -76,9 +81,9 @@ class App:
 
         return True
 
-    def generate_response(self, prompt: str) -> int :
+    def generate_response(self, prompt: str, structured_type: Any = None) -> int :
         llm_client = LLMClient(self.client, self.model_config.name)
-        self.llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token)
+        self.llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token, structured_type)
         self.llm_response.set_metrics(self.metrics)
         
         if self.llm_response.error != None:
@@ -94,11 +99,6 @@ class App:
         
 if __name__ == "__main__":
 
-    if (len(sys.argv) <= 1):
-        sys.stderr.write("The prompt is missing\n")
-        sys.exit(1)
-
-    prompt = sys.argv[1];
     model = os.getenv("MODEL")
 
     if (model == None) :
@@ -117,6 +117,35 @@ if __name__ == "__main__":
               Decimal("0.10"),
               24000)
 
-    result = app.execute(prompt)
+    if (len(sys.argv) <= 1):
+        ticket_payload_string = json.dumps({
+            "title": "Submit button remains disabled after form correction",
+            "description": "Un utilisateur remplit un formulaire Angular. Après avoir corrigé une adresse email invalide, le bouton de soumission reste désactivé malgré un formulaire apparemment valide.",
+            "files": [
+                "src/app/contact/contact-form.component.ts",
+                "src/app/contact/contact-form.component.html",
+                "src/app/contact/contact-form.component.spec.ts",
+            ],
+            "acceptance_criterion": "le bouton doit être activé lorsque tous les champs sont valides.",
+        }, ensure_ascii=False)
+
+        # result = app.execute_context((
+        #     ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
+        #     ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
+        #     ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
+        # ), TicketAnalysis)
+
+
+        result = app.execute_context((
+            ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
+            ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
+            ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
+        ), CodeReviewResult)
+
+
+    else:
+        prompt = sys.argv[1];
+        result = app.execute_prompt(prompt)
+
     sys.stdout.write(app.get_results().to_json())
     sys.exit(result)

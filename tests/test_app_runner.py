@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from src.main import App
-from src.models import ModelConfig
+from src.models import ContextItem, ContextRole, ModelConfig, TicketAnalysis
 
 class TestAppRunner(unittest.TestCase):
     def test_runner_not_execute_generate_if_cost_too_high(self):
@@ -19,7 +19,7 @@ class TestAppRunner(unittest.TestCase):
         passed = app.verify_cost(prompt)
         self.assertFalse(passed)
 
-        res = app.execute(prompt)
+        res = app.execute_prompt(prompt)
         self.assertEqual(res, 1)
         app.generate_response.assert_not_called()
 
@@ -35,7 +35,7 @@ class TestAppRunner(unittest.TestCase):
         passed = app.verify_cost(prompt)
         self.assertFalse(passed)
 
-        res = app.execute(prompt)
+        res = app.execute_prompt(prompt)
         self.assertEqual(res, 1)
         app.generate_response.assert_not_called()
 
@@ -59,9 +59,9 @@ class TestAppRunner(unittest.TestCase):
         passed = app.verify_cost(prompt_to_send)
         self.assertTrue(passed)
 
-        res = app.execute(prompt_to_send)
+        res = app.execute_prompt(prompt_to_send)
         self.assertEqual(res, 0)
-        app.generate_response.assert_called_with("[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n")
+        app.generate_response.assert_called_with("[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n", None)
 
         self.assertEqual(app.model_config.name, "gpt-5.4")
         self.assertEqual(app.requested_output_token, 100)
@@ -82,7 +82,7 @@ class TestAppRunner(unittest.TestCase):
         app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
 
-        app.execute(prompt_to_send)
+        app.execute_prompt(prompt_to_send)
         client.responses.create.assert_called_once_with(model="gpt-5.4", input="[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n", max_output_tokens=100)
 
         res = app.get_results()
@@ -97,6 +97,7 @@ class TestAppRunner(unittest.TestCase):
             "usage": {"input_token": 12, "output_token": 24, "total_token": 36},
             "status": "success",
             "error": None,
+            "structured_object": None,
             "metrics": {
                 "original_input_tokens": 27,
                 "selected_input_tokens": 27,
@@ -105,3 +106,93 @@ class TestAppRunner(unittest.TestCase):
                 "token_savings_percent": 0.0,
             },
         })
+
+
+    ticket_payload_string = json.dumps({
+        "title": "Submit button remains disabled after form correction",
+        "description": "Un utilisateur remplit un formulaire Angular. Après avoir corrigé une adresse email invalide, le bouton de soumission reste désactivé malgré un formulaire apparemment valide.",
+        "files": [
+            "src/app/contact/contact-form.component.ts",
+            "src/app/contact/contact-form.component.html",
+            "src/app/contact/contact-form.component.spec.ts",
+        ],
+        "acceptance_criterion": "le bouton doit être activé lorsque tous les champs sont valides.",
+    }, ensure_ascii=False)
+    ticket_context = (
+        ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
+        ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
+        ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
+    )
+
+    def test_structured_object_valid(self):
+        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
+
+        client = MagicMock()
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output_parsed=ticket,
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        pass
+
+    def test_structured_object_refused_by_llm(self):
+        client = MagicMock()
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output=[
+                SimpleNamespace(
+                    id="msg_1234567890",
+                    type="message",
+                    role="assistant",
+                    content=[
+                        SimpleNamespace(
+                            type="refusal",
+                            refusal="I'm sorry, I cannot assist with that request."
+                        )
+                    ]
+                )
+            ],
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNotNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "providerFailure")
+        self.assertEqual(app.get_results().error.message, "OpenAi refuse to process the request (type: refusal)")
+        self.assertEqual(app.get_results().error.cause, "I'm sorry, I cannot assist with that request.")
+
+    def test_structured_object_return_incomplete(self):
+        client = MagicMock()
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="incomplete",
+            incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNotNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "providerFailure")
+        self.assertEqual(app.get_results().error.message, "OpenAi return an incomplete response")
+        self.assertEqual(app.get_results().error.cause, "max_output_tokens")

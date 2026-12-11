@@ -6,7 +6,7 @@ from openai import OpenAI
 import openai
 
 from src.llm_client import LLMClient
-from src.models import LLMResult
+from src.models import LLMResult, TicketAnalysis
 
 model = "gpt-5.4"
 

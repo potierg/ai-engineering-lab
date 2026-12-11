@@ -4,14 +4,21 @@ from decimal import Decimal
 from enum import Enum
 import json
 import logging
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 
+def _json_default(value):
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
 class ContextRole(Enum):
     SYSTEM = "system"
     USER = "user"
+    TICKET = "ticket"
     HISTORY = "history"
     TOOL_RESULT = "tool_result"
     SOURCE_CODE = "source_code"
@@ -75,7 +82,8 @@ class LLMResultError:
 @dataclass
 class LLMResult:
     model: str = ""
-    response: str = ""
+    response: str | None = None
+    structured_object: Any = None
     usage: LLMResultUsage | None = None
     duration_ms: float = 0
 
@@ -87,15 +95,44 @@ class LLMResult:
     def set_metrics(self, metrics: ContextBuildMetrics):
         self.metrics = metrics
 
-    def set_result(self, openai_response, duration_ms: float):
+    def set_result(self, openai_response):
         self.model = openai_response.model
 
         if (openai_response.usage != None):
             self.usage = LLMResultUsage(openai_response)
 
-        self.duration_ms = duration_ms
-        self.response = openai_response.output_text
+        if (hasattr(openai_response, 'output_text')):
+            self.response = openai_response.output_text
 
+        self.handle_common_response_status(openai_response)
+
+        return
+
+    def set_structured_result(self, openai_response):
+        self.model = openai_response.model
+
+        if (openai_response.usage != None):
+            self.usage = LLMResultUsage(openai_response)
+
+        if hasattr(openai_response, 'output'):
+            for output in openai_response.output:
+                if output.type != "message":
+                    continue
+
+                for item in output.content:
+                    if item.type == "refusal":
+                        # If the model refuses to respond, you will get a refusal message
+                        self.set_provider_error(200, "OpenAi refuse to process the request (type: refusal)", openai_response)
+                        self.error.cause = item.refusal
+                        return
+
+        if hasattr(openai_response, 'output_parsed'):
+            self.structured_object = openai_response.output_parsed
+
+        self.handle_common_response_status(openai_response)
+        pass
+
+    def handle_common_response_status(self, openai_response):
         if (openai_response.status == "failed" or openai_response.status == "cancelled"):
             self.set_provider_error(200, "OpenAi fail to process the request", openai_response)
             return
@@ -107,8 +144,6 @@ class LLMResult:
 
         if (openai_response.status == "incomplete"):
             self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
-
-        return
 
     def set_duration_ms(self, duration_ms: float):
         self.duration_ms = duration_ms
@@ -131,20 +166,23 @@ class LLMResult:
         elif (hasattr(openai_response, 'error') and openai_response.error):
             errorMessage = openai_response.error.message or openai_response.error.code
             self.set_error(code, message, errorMessage)
-        else:
+        elif (hasattr(openai_response, 'output_text')):
             self.set_error(code, message, openai_response.output_text)
+        else:
+            self.set_error(code, message, "Unknown")
+            
 
         return
 
     def print_response(self):
         if (self.status == "transportFailure"):
-            print(json.dumps(dataclasses.asdict(self.error), indent=4))
+            print(json.dumps(dataclasses.asdict(self.error), indent=4, default=_json_default))
             pass
 
-        print(json.dumps(dataclasses.asdict(self), indent=4))
+        print(json.dumps(dataclasses.asdict(self), indent=4, default=_json_default))
 
     def to_json(self):
-        return json.dumps(dataclasses.asdict(self));
+        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
 
 
 @dataclass
@@ -173,4 +211,28 @@ class TicketClassification(BaseModel):
     ticket_id: str = Field(..., frozen=True)
     category: Category
     confidence: float = Field(ge=0, le=1)
+    summary: str = Field(min_length=1)
+
+
+class TicketAnalysisCategory(str, Enum):
+    BUG = "bug"
+    FEATURE = "feature"
+    MAINTENANCE = "maintenance"
+
+class TicketAnalysisComplexity(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+class TicketAnalysis(BaseModel):
+    category: TicketAnalysisCategory
+    complexity: TicketAnalysisComplexity
+    summary: str = Field(min_length=1)
+    affected_files: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    requires_human: bool = Field(default=False)
+    reason: str = Field(min_length=1)
+
+class CodeReviewResult(BaseModel):
+    approved: bool = Field(default=False)
+    issues: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
     summary: str = Field(min_length=1)
