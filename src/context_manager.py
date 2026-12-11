@@ -1,9 +1,10 @@
+from decimal import Decimal
 import hashlib
 
 from dataclasses import dataclass
 from types import SimpleNamespace
 
-from src.models import ContextBuildResult, ContextItem
+from src.models import ContextBuildMetrics, ContextBuildResult, ContextItem
 from src.token_counter import TokenCounter
 
 class ContextManager:
@@ -13,7 +14,7 @@ class ContextManager:
         self.token_counter = token_counter
         pass
 
-    def build(self, items: list[ContextItem], max_input_tokens: int) -> ContextBuildResult:
+    def build(self, items: tuple[ContextItem], max_input_tokens: int) -> ContextBuildResult:
 
         # Check input validity
         if (max_input_tokens < 0):
@@ -78,12 +79,12 @@ class ContextManager:
 
         return ContextBuildResult(content, input_token, budget_left, tuple(selected_items), tuple(duplicate_items), tuple(excluded_items), allowed, reason, metrics)
 
-    def build_metrics(self, original_input_tokens: int, selected_input_tokens: int, excluded_items_count: int) -> SimpleNamespace:
+    def build_metrics(self, original_input_tokens: int, selected_input_tokens: int, excluded_items_count: int) -> ContextBuildMetrics:
 
         token_savings = original_input_tokens - selected_input_tokens
         token_savings_percent = 0 if original_input_tokens == 0 else token_savings / original_input_tokens
 
-        return SimpleNamespace(original_input_tokens=original_input_tokens, selected_input_tokens=selected_input_tokens, excluded_items_count=excluded_items_count, token_savings=token_savings, token_savings_percent=token_savings_percent)
+        return ContextBuildMetrics(original_input_tokens, selected_input_tokens, excluded_items_count, token_savings, token_savings_percent)
 
     def assemble_content(self, items: list[ContextItem]) -> str:
         content = ""

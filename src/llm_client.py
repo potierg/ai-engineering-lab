@@ -28,6 +28,8 @@ class LLMClient:
         result = LLMResult()
         openAiResponse = None
 
+        print(prompt)
+
         try:
             openAiResponse = self.llmClient.responses.create(
                 model=self.model,

@@ -4,9 +4,43 @@ from decimal import Decimal
 from enum import Enum
 import json
 import logging
-from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
+
+class ContextRole(Enum):
+    SYSTEM = "system"
+    USER = "user"
+    HISTORY = "history"
+    TOOL_RESULT = "tool_result"
+    SOURCE_CODE = "source_code"
+
+@dataclass(frozen=True)
+class ContextBuildMetrics:
+    original_input_tokens: int
+    selected_input_tokens: int
+    excluded_items_count: int
+    token_savings:int
+    token_savings_percent: float
+
+@dataclass(frozen=True)
+class ContextItem:
+    identifier: str
+    role: ContextRole
+    content: str
+    priority: int
+    required: bool
+
+@dataclass(frozen=True)
+class ContextBuildResult:
+    content: str
+    input_tokens: int
+    budget_left: int
+    selected_items: tuple[ContextItem]
+    duplicate_items: tuple[ContextItem]
+    excluded_items: tuple[ContextItem]
+    allowed: bool
+    reason: str | None
+    metrics: ContextBuildMetrics | None
 
 @dataclass
 class LLMResultUsage:
@@ -46,9 +80,9 @@ class LLMResult:
     status: str | None = None
     error: LLMResultError | None = None
 
-    metrics = {}
+    metrics: ContextBuildMetrics | None = None
 
-    def set_metrics(self, metrics):
+    def set_metrics(self, metrics: ContextBuildMetrics):
         self.metrics = metrics
 
     def set_result(self, openai_response, duration_ms: float):
@@ -107,8 +141,7 @@ class LLMResult:
 
         print(json.dumps(dataclasses.asdict(self), indent=4))
 
-    def to_json(self, metrics):
-        self.metrics = metrics
+    def to_json(self):
         return json.dumps(dataclasses.asdict(self));
 
 
@@ -127,31 +160,3 @@ class ModelConfig:
         self.input_price_per_million = input_price_per_million
         self.output_price_per_million = output_price_per_million
         pass
-
-
-class ContextRole(Enum):
-    SYSTEM = "system"
-    USER = "user"
-    HISTORY = "history"
-    TOOL_RESULT = "tool_result"
-    SOURCE_CODE = "source_code"
-
-@dataclass(frozen=True)
-class ContextItem:
-    identifier: str
-    role: ContextRole
-    content: str
-    priority: int
-    required: bool
-
-@dataclass(frozen=True)
-class ContextBuildResult:
-    content: str
-    input_tokens: int
-    budget_left: int
-    selected_items: tuple[ContextItem]
-    duplicate_items: tuple[ContextItem]
-    excluded_items: tuple[ContextItem]
-    allowed: bool
-    reason: str | None
-    metrics: SimpleNamespace
