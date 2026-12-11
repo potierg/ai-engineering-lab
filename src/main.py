@@ -42,10 +42,10 @@ class App:
             return 1
 
         try :
-            context_items: tuple[ContextItem] = [
+            context_items: tuple[ContextItem] = (
                 ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
                 ContextItem("description", ContextRole.USER, prompt, 100, True),
-            ]
+            )
 
             context_manager = ContextManager(self.token_counter)
             result_context_manager = context_manager.build(context_items, self.input_budget)
@@ -118,8 +118,5 @@ if __name__ == "__main__":
               24000)
 
     result = app.execute(prompt)
-    if (result != 0):
-        sys.exit(result)
-
     sys.stdout.write(app.get_results().to_json())
-    sys.exit(0)
+    sys.exit(result)

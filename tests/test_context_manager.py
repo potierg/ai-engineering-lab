@@ -18,7 +18,7 @@ class TestContextManager(unittest.TestCase):
 
     # Tous les éléments tiennent dans un budget [20000]
     def test_scenario_A(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -26,7 +26,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -41,7 +41,7 @@ class TestContextManager(unittest.TestCase):
 
     # Sélection par priorité [7000]
     def test_scenario_B(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -49,7 +49,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -67,7 +67,7 @@ class TestContextManager(unittest.TestCase):
 
     # Les éléments obligatoires dépassent le budget [1000]
     def test_scenario_C(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -75,7 +75,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -92,7 +92,7 @@ class TestContextManager(unittest.TestCase):
 
     # Les éléments obligatoires occupent exactement le budget [1500]
     def test_scenario_D(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -100,7 +100,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -118,7 +118,7 @@ class TestContextManager(unittest.TestCase):
 
     # Un élément trop volumineux est suivi d'un élément plus petit
     def test_scenario_E(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -126,7 +126,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -144,7 +144,7 @@ class TestContextManager(unittest.TestCase):
 
     # Deux éléments possèdent la même priorité
     def test_scenario_F(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 80, False),
@@ -152,7 +152,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -170,8 +170,7 @@ class TestContextManager(unittest.TestCase):
 
     # Aucun élément fourni [5000]
     def test_scenario_G(self):
-        elements: tuple[ContextItem] = [
-        ]
+        elements: tuple[ContextItem] = ()
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -198,7 +197,7 @@ class TestContextManager(unittest.TestCase):
 
     # Identifiants dupliqués [10000]
     def test_scenario_I(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 80, False),
@@ -206,7 +205,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("instruction", ContextRole.SYSTEM, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -216,7 +215,7 @@ class TestContextManager(unittest.TestCase):
 
     # Les séparateurs font dépasser le budget
     def test_scenario_J(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("description", ContextRole.USER, "500", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
@@ -224,7 +223,7 @@ class TestContextManager(unittest.TestCase):
             ContextItem("logs", ContextRole.HISTORY, "1500", 70, False),
             ContextItem("history", ContextRole.HISTORY, "2500", 40, False),
             ContextItem("secondary_files", ContextRole.SOURCE_CODE, "4000", 10, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -237,13 +236,13 @@ class TestContextManager(unittest.TestCase):
 
     
     def test_scenario_duplicate_unrequired_content(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "500", 100, True),
             ContextItem("source_code_1", ContextRole.SOURCE_CODE, "3000", 90, False),
             ContextItem("source_code_2", ContextRole.SOURCE_CODE, "3000", 80, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 70, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -261,12 +260,12 @@ class TestContextManager(unittest.TestCase):
 
 
     def test_scenario_duplicate_required_content(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "1000", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 70, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -281,12 +280,12 @@ class TestContextManager(unittest.TestCase):
         pass
 
     def test_scenario_duplicate_content_but_different_role(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "500", 100, False),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "500", 90, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 70, False),
-        ]
+        )
 
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
@@ -302,12 +301,12 @@ class TestContextManager(unittest.TestCase):
 
 
     def test_scenario_mandatory_context_reach_the_budget_exactly(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "1000", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 90, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 70, False),
-        ]
+        )
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
         result = ContextManager(token_counter).build(elements, 2014)
@@ -322,12 +321,12 @@ class TestContextManager(unittest.TestCase):
         self.assertEqual(list(map(lambda x: x.identifier, result.excluded_items)), ["source_code", "tests"])
 
     def test_scenario_hight_priority_is_after_required(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "1000", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 2000, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 70, False),
-        ]
+        )
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
         result = ContextManager(token_counter).build(elements, 20000)
@@ -340,12 +339,12 @@ class TestContextManager(unittest.TestCase):
         self.assertEqual(len(result.excluded_items), 0)
 
     def test_scenario_same_priority_keep_original_order(self):
-        elements: tuple[ContextItem] = [
+        elements: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "1000", 100, True),
             ContextItem("ticket", ContextRole.USER, "1000", 100, True),
             ContextItem("source_code", ContextRole.SOURCE_CODE, "3000", 2000, False),
             ContextItem("tests", ContextRole.SOURCE_CODE, "2000", 2000, False),
-        ]
+        )
         token_counter = MagicMock()
         token_counter.count = MagicMock(side_effect=self.mock_token_counter)
         result = ContextManager(token_counter).build(elements, 20000)

@@ -83,7 +83,7 @@ class TestAppRunner(unittest.TestCase):
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
 
         app.execute(prompt_to_send)
-        client.responses.create.assert_called()
+        client.responses.create.assert_called_once_with(model="gpt-5.4", input="[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n", max_output_tokens=100)
 
         res = app.get_results()
 
