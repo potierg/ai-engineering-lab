@@ -85,7 +85,7 @@ class App:
 
         return True
 
-    def generate_error_response(self, status: str, message: str, cause: str) :
+    def generate_error_response(self, status: str, message: str, cause: str | None = None) :
         self.llm_response: LLMResult = LLMResult()
         self.llm_response.status = status
         self.llm_response.error = LLMResultError(0, message, cause)
