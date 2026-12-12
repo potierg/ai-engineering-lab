@@ -54,7 +54,7 @@ if __name__ == "__main__":
         logger.exception("The MODEL is not set in env vars")
         sys.exit(1)
 
-    app = App(client, Runner(client,
+    app = App(Runner(client,
             ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10")),
             2000,
             Decimal("0.10"),
