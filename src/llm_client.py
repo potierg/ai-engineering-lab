@@ -52,7 +52,6 @@ class LLMClient:
         except openai.APIConnectionError as e:
             result.set_transport_error(None, "The server could not be reached.")
         except Exception as e:
-            print(e)
             result.set_transport_error(None, "An error happened.")
 
         finally:

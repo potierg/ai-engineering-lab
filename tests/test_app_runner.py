@@ -142,6 +142,33 @@ class TestAppRunner(unittest.TestCase):
         app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, TicketAnalysis)
 
+        self.assertIsNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "success")
+        self.assertEqual(app.get_results().structured_object, ticket)
+
+        pass
+
+    def test_structured_object_none(self):
+        client = MagicMock()
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output_parsed=None,
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNotNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "providerFailure")
+        self.assertEqual(app.get_results().error.message, "OpenAi return null structured object")
+        self.assertIsNone(app.get_results().structured_object)
+
         pass
 
     def test_structured_object_refused_by_llm(self):
@@ -190,6 +217,58 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNotNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "providerFailure")
+        self.assertEqual(app.get_results().error.message, "OpenAi return an incomplete response")
+        self.assertEqual(app.get_results().error.cause, "max_output_tokens")
+
+    def test_refuse_generate_response(self):
+        client = MagicMock()
+
+        app = App(client, ModelConfig("gpt-5.4", 30, 20, 10, 15), 100, 0.01, 24)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNotNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "contextManagerError")
+        self.assertEqual(app.get_results().error.message, "Context Manager Denied")
+        self.assertIsNone(app.get_results().structured_object)
+        self.assertIsNone(app.get_results().response)
+
+        pass
+
+    def test_second_result_is_diff(self):
+        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
+
+        client = MagicMock()
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output_parsed=ticket,
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        app = App(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app.execute_context(self.ticket_context, TicketAnalysis)
+
+        self.assertIsNone(app.get_results().error)
+        self.assertEqual(app.get_results().status, "success")
+        self.assertEqual(app.get_results().structured_object, ticket)
+
+        client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            model="test-model",
+            status="incomplete",
+            incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
         app.execute_context(self.ticket_context, TicketAnalysis)
 
         self.assertIsNotNone(app.get_results().error)

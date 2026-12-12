@@ -12,7 +12,7 @@ from openai import OpenAI
 from src.budget_manager import BudgetManager
 from src.context_manager import ContextManager
 from src.llm_client import LLMClient
-from src.models import CodeReviewResult, ContextItem, ContextRole, LLMResult, ModelConfig, TicketAnalysis
+from src.models import CodeReviewResult, ContextItem, ContextRole, LLMResult, LLMResultError, ModelConfig, TicketAnalysis
 from src.token_counter import TokenCounter
 
 load_dotenv()
@@ -57,6 +57,7 @@ class App:
             self.metrics = result_context_manager.metrics
 
             if (result_context_manager.allowed == False):
+                self.generate_error_response("contextManagerError", "Context Manager Denied", result_context_manager.reason)
                 return 1
 
             if (self.verify_cost(result_context_manager.content) == False):
@@ -67,19 +68,29 @@ class App:
         except Exception as e:
             logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
             logger.exception(traceback.format_exc())
+            self.generate_error_response("appException", "Une erreur est survenue")
             return 1
 
     def verify_cost(self, context: str) -> bool:
         if (self.token_counter.is_valid() == False):
+            self.generate_error_response("configError", "Token counter invalid")
             return False
 
         count = self.token_counter.count(context)
         cost = budgetManager.check(count, self.requested_output_token, self.model_config, self.limit_cost_per_request)
         if (cost.allowed == False):
             logger.exception("The cost exceed the limit for one request")
+            self.generate_error_response("costExceed", "The cost exceed the limit for one request")
             return False
 
         return True
+
+    def generate_error_response(self, status: str, message: str, cause: str) :
+        self.llm_response: LLMResult = LLMResult()
+        self.llm_response.status = status
+        self.llm_response.error = LLMResultError(0, message, cause)
+        self.llm_response.set_metrics(self.metrics)
+        pass
 
     def generate_response(self, prompt: str, structured_type: Any = None) -> int :
         llm_client = LLMClient(self.client, self.model_config.name)
@@ -129,11 +140,13 @@ if __name__ == "__main__":
             "acceptance_criterion": "le bouton doit être activé lorsque tous les champs sont valides.",
         }, ensure_ascii=False)
 
-        # result = app.execute_context((
-        #     ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
-        #     ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
-        #     ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
-        # ), TicketAnalysis)
+        result = app.execute_context((
+            ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
+            ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
+            ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
+        ), TicketAnalysis)
+
+        sys.stdout.write(app.get_results().to_json())
 
 
         result = app.execute_context((
@@ -142,10 +155,11 @@ if __name__ == "__main__":
             ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
         ), CodeReviewResult)
 
+        sys.stdout.write(app.get_results().to_json())
 
     else:
         prompt = sys.argv[1];
         result = app.execute_prompt(prompt)
+        sys.stdout.write(app.get_results().to_json())
 
-    sys.stdout.write(app.get_results().to_json())
     sys.exit(result)

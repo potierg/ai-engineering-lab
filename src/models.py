@@ -126,10 +126,15 @@ class LLMResult:
                         self.error.cause = item.refusal
                         return
 
-        if hasattr(openai_response, 'output_parsed'):
+        if hasattr(openai_response, 'output_parsed') and openai_response.output_parsed != None:
             self.structured_object = openai_response.output_parsed
+            self.handle_common_response_status(openai_response)
+        else:
+            self.set_provider_error(200, "OpenAi return null structured object", openai_response)
 
-        self.handle_common_response_status(openai_response)
+        if (openai_response.status == "incomplete"):
+            self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
+
         pass
 
     def handle_common_response_status(self, openai_response):
@@ -228,11 +233,11 @@ class TicketAnalysis(BaseModel):
     category: TicketAnalysisCategory
     complexity: TicketAnalysisComplexity
     summary: str = Field(min_length=1)
-    affected_files: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
-    requires_human: bool = Field(default=False)
+    affected_files: list[Annotated[str, Field(min_length=1)]]
+    requires_human: bool
     reason: str = Field(min_length=1)
 
 class CodeReviewResult(BaseModel):
     approved: bool = Field(default=False)
-    issues: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    issues: list[Annotated[str, Field(min_length=1)]]
     summary: str = Field(min_length=1)

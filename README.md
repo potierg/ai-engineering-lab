@@ -204,6 +204,10 @@ print(result.to_json())
 
 `LLMResult.to_json()` serializes the validated Pydantic object under `structured_object`, including enum values as JSON strings. `App.execute_context(context_items, structured_type)` offers the same structured mode while applying the context and cost checks first. A refusal or incomplete response is returned with `status: "providerFailure"` and details in `error`.
 
+### Budget estimate limitation for schemas
+
+The pre-request budget check counts the assembled context text and uses the requested maximum output-token limit. It does not count the Pydantic schema passed as `text_format` to `responses.parse()`. For structured requests, the local input-token and cost estimate can therefore omit schema-related usage; it is not a guaranteed upper bound on the final cost. Larger schemas can increase this gap. After the request, use the API's returned `usage` values to inspect the actual input and output token counts.
+
 ## Incomplete responses and provider failures
 
 If the API returns `incomplete`, `failed`, or `cancelled`, the client returns a result with `status: "providerFailure"`. `error.code` is set to `200`, `error.message` describes the state, and `error.cause` contains the reason provided by the API when available. In text mode, `response` retains the output text when available; structured mode may have no text response. A refusal in structured mode is also returned as a provider failure, with the refusal text in `error.cause`.
