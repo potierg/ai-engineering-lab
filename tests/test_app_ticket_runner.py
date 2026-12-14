@@ -61,7 +61,7 @@ class TestAppTicketRunner(unittest.TestCase):
         with redirect_stdout(output):
             code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
 
-        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100)
+        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", input=[{'type': 'function_call_output', 'call_id': 'call_unLAR8MvFNptuiZK6K6HCy5k', 'output': '{"id": "DEMO-142", "title": "Submit button remains disabled", "description": ["The submit button remains disabled", "after correcting an invalid email."], "priority": "high", "status": "open", "component": "contact-form"}'}, {'role': 'user', 'content': "Répond à l'instruction suivante:"}], previous_response_id='resp_00001', text_format=TicketAnalysis, max_output_tokens=100)
 
         self.assertEqual(code, 0)
@@ -100,9 +100,9 @@ class TestAppTicketRunner(unittest.TestCase):
         with redirect_stderr(output):
             code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-999")
         self.assertEqual(code, 1)
-        self.assertEqual(output.getvalue(), "Exception('Ticket DEMO-999 introuvable')")
+        self.assertEqual(output.getvalue(), "TicketNotFound('Ticket DEMO-999 introuvable')")
 
-        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-999 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100)
+        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-999 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.runner.client.responses.parse.assert_not_called()
 
         self.assertIsNotNone(self.app.results.error)
@@ -150,7 +150,7 @@ class TestAppTicketRunner(unittest.TestCase):
         with redirect_stdout(output):
             code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
 
-        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100)
+        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", input=[{'type': 'function_call_output', 'call_id': 'call_unLAR8MvFNptuiZK6K6HCy5k', 'output': '{"id": "DEMO-142", "title": "Submit button remains disabled", "description": ["The submit button remains disabled", "after correcting an invalid email."], "priority": "high", "status": "open", "component": "contact-form"}'}, {'role': 'user', 'content': "Répond à l'instruction suivante:"}], previous_response_id='resp_00001', text_format=TicketAnalysis, max_output_tokens=100)
 
         self.assertEqual(code, 0)
@@ -189,11 +189,12 @@ class TestAppTicketRunner(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Request invalid tool: get_ticket_by_id")
 
-        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100)
+        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.runner.client.responses.parse.assert_not_called()
 
-        self.assertIsNone(self.app.results.error)
-        self.assertEqual(self.app.results.status, "success")
+        self.assertIsNotNone(self.app.results.error)
+        self.assertEqual(self.app.results.error.message, "Request invalid tool: get_ticket_by_id")
+        self.assertEqual(self.app.results.status, "error")
         self.assertIsNone(self.app.results.structured_object)
         pass
 
@@ -238,7 +239,7 @@ class TestAppTicketRunner(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Invalid parameters format for the tool: get_ticket")
 
-        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100)
+        self.app.runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.ticket_tools.get_tools_schema(), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.runner.client.responses.parse.assert_not_called()
 
         self.assertEqual(self.app.results.status, "error")

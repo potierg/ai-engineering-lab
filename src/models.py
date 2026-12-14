@@ -280,7 +280,6 @@ class AppRunnerResult:
         self.response = llm_result.response
         self.structured_object = llm_result.structured_object
         self.tools_call = llm_result.tools_call
-        self.duration_ms += llm_result.duration_ms
         self.status = llm_result.status
         self.error = llm_result.error
 
@@ -302,7 +301,7 @@ class AppRunnerResult:
         self.error = LLMResultError(200, message, cause)
 
     def set_duration_ms(self, duration_ms):
-        self.duration_ms += duration_ms
+        self.duration_ms = duration_ms
 
     def add_tool_call(self, duration_ms: int):
         self.execution_metrics.append_metrics(0, 1, 0, duration_ms)

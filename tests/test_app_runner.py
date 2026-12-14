@@ -101,6 +101,7 @@ class TestAppRunner(unittest.TestCase):
             "error": None,
             "structured_object": None,
             "tools_call": None,
+            'llm_api_called': True,
             "metrics": {
                 "original_input_tokens": 27,
                 "selected_input_tokens": 27,

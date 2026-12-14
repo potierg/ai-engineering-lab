@@ -83,13 +83,13 @@ class App:
 
         ticket_to_send = 0
 
-        for tool_function in tools_to_call:
-            if ticket_to_send > 1:
-                sys.stderr.write("Error: too many call to tools")
-                self.results.mark_error("Error: too many call to tools", "ExceedToolCall")
-                self.print_results()
-                return 1
+        if len(tools_to_call) > 1:
+            sys.stderr.write("Error: too many call to tools")
+            self.results.mark_error("Error: too many call to tools", "ExceedToolCall")
+            self.print_results()
+            return 1
 
+        for tool_function in tools_to_call:
             if tool_function.name == "get_ticket":
                 try :
                     start = perf_counter()
