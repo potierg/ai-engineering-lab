@@ -174,7 +174,7 @@ class TestRunner(unittest.TestCase):
 
         self.assertEqual(llmResponse.status, 'transportFailure')
         self.assertEqual(llmResponse.error.code, None)
-        self.assertEqual(llmResponse.error.message, "An error happened.")
+        self.assertEqual(llmResponse.error.message, "An error happened: message d’erreur")
         self.assertIsNone(llmResponse.error.cause)
 
 if __name__ == '__main__':

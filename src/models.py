@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import dataclasses
 from decimal import Decimal
 from enum import Enum
@@ -15,6 +15,12 @@ def _json_default(value):
         return value.model_dump(mode="json")
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
+@dataclass
+class ToolFunction:
+    name: str
+    call_id: str
+    parameters: object
+
 class ContextRole(Enum):
     SYSTEM = "system"
     USER = "user"
@@ -22,14 +28,24 @@ class ContextRole(Enum):
     HISTORY = "history"
     TOOL_RESULT = "tool_result"
     SOURCE_CODE = "source_code"
+    INPUT = "input"
 
-@dataclass(frozen=True)
+@dataclass
 class ContextBuildMetrics:
     original_input_tokens: int
     selected_input_tokens: int
     excluded_items_count: int
-    token_savings:int
-    token_savings_percent: float
+    token_savings:int = 0
+    token_savings_percent: float = 0
+
+    def __init__(self, original_input_tokens, selected_input_tokens, excluded_items_count):
+        self.original_input_tokens = original_input_tokens
+        self.selected_input_tokens = selected_input_tokens
+        self.excluded_items_count = excluded_items_count
+        
+        self.token_savings = original_input_tokens - selected_input_tokens
+        self.token_savings_percent = 0 if original_input_tokens == 0 else self.token_savings / original_input_tokens
+
 
 @dataclass(frozen=True)
 class ContextItem:
@@ -57,7 +73,10 @@ class LLMResultUsage:
     output_token: int = 0
     total_token: int = 0
 
-    def __init__(self, openai_response):
+    def __init__(self, openai_response = None):
+        if (openai_response == None):
+            return
+
         usage = openai_response.usage
         if usage is None:
             return
@@ -81,9 +100,11 @@ class LLMResultError:
 
 @dataclass
 class LLMResult:
+    id: str = ""
     model: str = ""
     response: str | None = None
     structured_object: Any = None
+    tools_call: list[ToolFunction] | None = None
     usage: LLMResultUsage | None = None
     duration_ms: float = 0
 
@@ -96,6 +117,8 @@ class LLMResult:
         self.metrics = metrics
 
     def set_result(self, openai_response):
+        if hasattr(openai_response, 'id'):
+            self.id = openai_response.id
         self.model = openai_response.model
 
         if (openai_response.usage != None):
@@ -108,7 +131,29 @@ class LLMResult:
 
         return
 
+    def set_tools_result(self, openai_response):
+        if hasattr(openai_response, 'id'):
+            self.id = openai_response.id
+        self.model = openai_response.model
+        self.tools_call = list([])
+
+        if (openai_response.usage != None):
+            self.usage = LLMResultUsage(openai_response)
+
+        if hasattr(openai_response, 'output'):
+            for item in openai_response.output:
+                if item.type == "function_call":
+                    self.tools_call.append(ToolFunction(item.name, item.call_id, json.loads(item.arguments)))
+            self.handle_common_response_status(openai_response)
+
+        if (openai_response.status == "incomplete"):
+            self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
+
+        pass
+
     def set_structured_result(self, openai_response):
+        if hasattr(openai_response, 'id'):
+            self.id = openai_response.id
         self.model = openai_response.model
 
         if (openai_response.usage != None):
@@ -189,6 +234,77 @@ class LLMResult:
     def to_json(self):
         return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
 
+def default_execution_metrics():
+    return {
+            "llm_calls": 0,
+            "tool_calls": 0,
+            "llm_duration_ms": 0,
+            "tool_duration_ms": 0
+        }
+
+@dataclass
+class ExecutionMetrics:
+    llm_calls: int = 0
+    tool_calls: int = 0
+    llm_duration_ms: int = 0
+    tool_duration_ms: int = 0
+
+    def append_metrics(self, llm_calls, tool_calls, llm_duration_ms, tool_duration_ms):
+        self.llm_calls += llm_calls
+        self.tool_calls += tool_calls
+        self.llm_duration_ms += llm_duration_ms
+        self.tool_duration_ms += tool_duration_ms
+        pass
+
+@dataclass
+class AppRunnerResult:
+    usage: LLMResultUsage
+    execution_metrics: ExecutionMetrics
+    model: str = ""
+    response: str | None = None
+    structured_object: Any = None
+    tools_call: list[ToolFunction] | None = None
+    duration_ms: int = 0
+    status: str | None = None
+    error: LLMResultError | None = None
+    metrics: ContextBuildMetrics | None = None
+
+    def __init__(self):
+        self.usage = LLMResultUsage()
+        self.execution_metrics = ExecutionMetrics()
+        self.metrics = ContextBuildMetrics(0, 0, 0)
+
+    def add_llm_result(self, llm_result: LLMResult):
+        self.model = llm_result.model
+        self.response = llm_result.response
+        self.structured_object = llm_result.structured_object
+        self.tools_call = llm_result.tools_call
+        self.duration_ms += llm_result.duration_ms
+        self.status = llm_result.status
+        self.error = llm_result.error
+
+        self.metrics = ContextBuildMetrics(
+            self.metrics.original_input_tokens + llm_result.metrics.original_input_tokens,
+            self.metrics.selected_input_tokens + llm_result.metrics.selected_input_tokens,
+            self.metrics.excluded_items_count + llm_result.metrics.excluded_items_count,
+        )
+
+        if llm_result.usage != None:
+            self.usage.output_token += llm_result.usage.output_token
+            self.usage.input_token += llm_result.usage.input_token
+            self.usage.total_token = self.usage.output_token + self.usage.input_token
+
+        self.execution_metrics.append_metrics(1, 0, llm_result.duration_ms, 0)
+
+    def mark_error(self, message, cause):
+        self.status = "error"
+        self.error = LLMResultError(200, message, cause)
+
+    def add_tool_call(self, duration_ms: int):
+        self.execution_metrics.append_metrics(0, 1, 0, duration_ms)
+
+    def to_json(self, indent=False):
+        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
 
 @dataclass
 class ModelConfig:
@@ -241,3 +357,24 @@ class CodeReviewResult(BaseModel):
     approved: bool = Field(default=False)
     issues: list[Annotated[str, Field(min_length=1)]]
     summary: str = Field(min_length=1)
+
+class TicketPriority(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+class TicketStatus(str, Enum):
+    OPEN = "open"
+    CLOSE = "close"
+
+@dataclass
+class Ticket:
+    id: str
+    title: str
+    description: str | list
+    priority: TicketPriority
+    status: TicketStatus
+    component: str
+
+    def to_json(self):
+        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)

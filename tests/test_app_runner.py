@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock
 
-from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, TicketAnalysis
+from src.llm_client import LLMClientGenerateParameter
+from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, Ticket, TicketAnalysis, TicketPriority, TicketStatus
 from src.runner import Runner
 
 class TestAppRunner(unittest.TestCase):
@@ -92,12 +93,14 @@ class TestAppRunner(unittest.TestCase):
         self.assertIsInstance(duration_ms, (int, float))
         self.assertGreaterEqual(duration_ms, 0)
         self.assertEqual(actual, {
+            "id": "",
             "model": "test",
             "response": "OK",
             "usage": {"input_token": 12, "output_token": 24, "total_token": 36},
             "status": "success",
             "error": None,
             "structured_object": None,
+            "tools_call": None,
             "metrics": {
                 "original_input_tokens": 27,
                 "selected_input_tokens": 27,
@@ -140,7 +143,7 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")
@@ -162,7 +165,7 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "providerFailure")
@@ -197,7 +200,7 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "providerFailure")
@@ -217,7 +220,7 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "providerFailure")
@@ -228,7 +231,7 @@ class TestAppRunner(unittest.TestCase):
         client = MagicMock()
 
         app = Runner(client, ModelConfig("gpt-5.4", 30, 20, 10, 15), 100, 0.01, 24)
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "contextManagerError")
@@ -259,7 +262,7 @@ class TestAppRunner(unittest.TestCase):
         self.assertEqual(app.get_results().status, "success")
         self.assertEqual(app.get_results().response, "OK")
 
-        app.execute_context(self.ticket_context, TicketAnalysis)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "costExceed")
@@ -268,16 +271,6 @@ class TestAppRunner(unittest.TestCase):
 
     def test_code_review(self):
         code_review = CodeReviewResult(approved=True, summary="Test", issues=[])
-        ticket_payload_string = json.dumps({
-            "title": "Submit button remains disabled after form correction",
-            "description": "Un utilisateur remplit un formulaire Angular. Après avoir corrigé une adresse email invalide, le bouton de soumission reste désactivé malgré un formulaire apparemment valide.",
-            "files": [
-                "src/app/contact/contact-form.component.ts",
-                "src/app/contact/contact-form.component.html",
-                "src/app/contact/contact-form.component.spec.ts",
-            ],
-            "acceptance_criterion": "le bouton doit être activé lorsque tous les champs sont valides.",
-        }, ensure_ascii=False)
 
         client = MagicMock()
         client.responses.parse = MagicMock(return_value=SimpleNamespace(
@@ -292,7 +285,7 @@ class TestAppRunner(unittest.TestCase):
         ))
 
         app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, CodeReviewResult)
+        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=CodeReviewResult))
 
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")

@@ -42,6 +42,7 @@ class TestRunnerContract(unittest.TestCase):
                 24000)
             )
         app.runner.client.responses.create = MagicMock(return_value=MagicMock(
+            id="resp_00001",
             model="test",
             usage=MagicMock(
                 input_tokens=0,
@@ -77,6 +78,7 @@ class TestRunnerContract(unittest.TestCase):
 
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
         app.runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            id="resp_00001",
             model="test-model",
             status="completed",
             incomplete_details=None,
@@ -113,6 +115,7 @@ class TestRunnerContract(unittest.TestCase):
             )
 
         app.runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            id="resp_00001",
             model="test-model",
             status="completed",
             incomplete_details=None,
@@ -177,7 +180,7 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "The cost exceed the limit for one request")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertIsNone(object_response['usage'])
+        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
 
         pass
 
@@ -207,7 +210,8 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "Timeout, the response take to many time.")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertIsNone(object_response['usage'])
+        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
+
 
     def test_success_then_fail(self):
 
@@ -247,6 +251,63 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "The cost exceed the limit for one request")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertIsNone(object_response['usage'])
+        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
 
     pass
+
+
+    def test_ticket_analysis_by_id(self):
+        app = App(Runner(self.client, 
+                ModelConfig(self.model, 3000, 100, Decimal("2"), Decimal("10")),
+                100,
+                Decimal("0.10"),
+                24000)
+            )
+        app.runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
+            id="resp_00001",
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output=[
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                    name= "get_ticket",
+                    arguments="{\"ticket_id\":\"DEMO-142\"}",
+                    status="completed"
+                )
+            ],
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
+        app.runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+            id="resp_00002",
+            model="test-model",
+            status="completed",
+            incomplete_details=None,
+            output_parsed=ticket,
+            usage=SimpleNamespace(
+                input_tokens=400,
+                output_tokens=182,
+            )
+        ))
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        self.assertEqual(code, 0)
+
+        object_response = json.loads(output.getvalue())
+        ticket_json = json.dumps(ticket, ensure_ascii=False, default=_json_default)
+
+        self.assertEqual(object_response['status'], "success")
+        self.assertEqual(object_response['structured_object'], json.loads(ticket_json))
+        self.assertIsNone(object_response['response'])
+        self.assertIsNone(object_response['error'])
+        self.assertIsNotNone(object_response['metrics'])
+        self.assertIsNotNone(object_response['usage'])

@@ -80,11 +80,7 @@ class ContextManager:
         return ContextBuildResult(content, input_token, budget_left, tuple(selected_items), tuple(duplicate_items), tuple(excluded_items), allowed, reason, metrics)
 
     def build_metrics(self, original_input_tokens: int, selected_input_tokens: int, excluded_items_count: int) -> ContextBuildMetrics:
-
-        token_savings = original_input_tokens - selected_input_tokens
-        token_savings_percent = 0 if original_input_tokens == 0 else token_savings / original_input_tokens
-
-        return ContextBuildMetrics(original_input_tokens, selected_input_tokens, excluded_items_count, token_savings, token_savings_percent)
+        return ContextBuildMetrics(original_input_tokens, selected_input_tokens, excluded_items_count)
 
     def assemble_content(self, items: list[ContextItem]) -> str:
         content = ""

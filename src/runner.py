@@ -1,17 +1,16 @@
 from decimal import Decimal
+import json
 import logging
 import traceback
-from typing import Any
 
 from src.budget_manager import BudgetManager
 from src.context_manager import ContextManager
-from src.llm_client import LLMClient
+from src.llm_client import LLMClient, LLMClientGenerateParameter
 from src.models import ContextItem, ContextRole, LLMResult, LLMResultError, ModelConfig
 from src.token_counter import TokenCounter
 
 logger = logging.getLogger(__name__)
 budgetManager = BudgetManager()
-
 
 class Runner:
     model_config: ModelConfig | None
@@ -30,15 +29,15 @@ class Runner:
         self.limit_cost_per_request = limit_cost_per_request
         self.input_budget = input_budget
 
-    def execute_prompt(self, prompt: str) :
+    def execute_prompt(self, prompt: str, parameters: LLMClientGenerateParameter | None = None) :
         context_items: tuple[ContextItem] = (
             ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
             ContextItem("description", ContextRole.USER, prompt, 100, True),
         )
 
-        return self.execute_context(context_items)
+        return self.execute_context(context_items, parameters)
 
-    def execute_context(self, context_items: tuple[ContextItem], structured_type: Any = None):
+    def execute_context(self, context_items: tuple[ContextItem], parameters: LLMClientGenerateParameter | None = None):
         try :
             if self.model_config == None:
                 logger.exception("Please config a model before execute")
@@ -56,13 +55,45 @@ class Runner:
             if (self._verify_cost(result_context_manager.content) == False):
                 return 1
 
-            return self._generate_response(result_context_manager.content, structured_type)
+            return self._generate_response(result_context_manager.content, parameters)
 
         except Exception as e:
             logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
             logger.exception(traceback.format_exc())
-            self._generate_error_response("appException", "Une erreur est survenue")
+            self._generate_error_response("appException", "Une erreur est survenue: " + (str(e) or repr(e)))
             return 1
+
+    def execute_inputs(self, prompt: str, inputs: object, parameters: LLMClientGenerateParameter | None = None):
+        try :
+            if self.model_config == None:
+                logger.exception("Please config a model before execute")
+                return 1
+
+            context_items: tuple[ContextItem] = (
+                ContextItem("instruction", ContextRole.USER, prompt, 100, True),
+                ContextItem("input", ContextRole.INPUT, json.dumps(inputs), 100, True),
+            )
+
+            context_manager = ContextManager(self.token_counter)
+            result_context_manager = context_manager.build(context_items, self.input_budget)
+            self.metrics = result_context_manager.metrics
+
+            if (result_context_manager.allowed == False):
+                self._generate_error_response("contextManagerError", "Context Manager Denied", result_context_manager.reason)
+                return 1
+
+            if (self._verify_cost(result_context_manager.content) == False):
+                return 1
+
+            parameters.inputs = inputs
+            return self._generate_response(prompt, parameters)
+
+        except Exception as e:
+            logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
+            logger.exception(traceback.format_exc())
+            self._generate_error_response("appException", "Une erreur est survenue: " + (str(e) or repr(e)))
+            return 1
+
 
     def get_results(self) -> LLMResult:
         return self.llm_response
@@ -89,9 +120,9 @@ class Runner:
         self.llm_response.set_metrics(self.metrics)
 
 
-    def _generate_response(self, prompt: str, structured_type: Any = None) -> int :
+    def _generate_response(self, prompt: str, parameters: LLMClientGenerateParameter | None = None) -> int :
         llm_client = LLMClient(self.client, self.model_config.name)
-        self.llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token, structured_type)
+        self.llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token, parameters)
         self.llm_response.set_metrics(self.metrics)
         
         if self.llm_response.error != None:
