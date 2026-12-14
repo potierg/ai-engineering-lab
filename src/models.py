@@ -112,6 +112,7 @@ class LLMResult:
     error: LLMResultError | None = None
 
     metrics: ContextBuildMetrics | None = None
+    llm_api_called: bool = False
 
     def set_metrics(self, metrics: ContextBuildMetrics):
         self.metrics = metrics
@@ -294,11 +295,14 @@ class AppRunnerResult:
             self.usage.input_token += llm_result.usage.input_token
             self.usage.total_token = self.usage.output_token + self.usage.input_token
 
-        self.execution_metrics.append_metrics(1, 0, llm_result.duration_ms, 0)
+        self.execution_metrics.append_metrics(1 if llm_result.llm_api_called else 0, 0, llm_result.duration_ms, 0)
 
     def mark_error(self, message, cause):
         self.status = "error"
         self.error = LLMResultError(200, message, cause)
+
+    def set_duration_ms(self, duration_ms):
+        self.duration_ms += duration_ms
 
     def add_tool_call(self, duration_ms: int):
         self.execution_metrics.append_metrics(0, 1, 0, duration_ms)

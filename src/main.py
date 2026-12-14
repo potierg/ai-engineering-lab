@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+from time import perf_counter
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -22,40 +23,55 @@ budgetManager = BudgetManager()
 
 TICKETS: dict[str, Ticket] = {
     "DEMO-142": Ticket("DEMO-142", "Submit button remains disabled", ("The submit button remains disabled", "after correcting an invalid email."), TicketPriority.HIGH, TicketStatus.OPEN, "contact-form"),
-    "DEMO-143": Ticket("DEMO-142", "Incorrect dashboard label", "A dashboard label contains a typo.", TicketPriority.LOW, TicketStatus.OPEN, "dashboard"),
+    "DEMO-143": Ticket("DEMO-143", "Incorrect dashboard label", "A dashboard label contains a typo.", TicketPriority.LOW, TicketStatus.OPEN, "dashboard"),
 }
 
 class App:
     runner: Runner
     results: AppRunnerResult
+    startTime: float = 0
 
     def __init__(self, runner: Runner):
         self.runner = runner
+        pass
+
+    def start(self):
         self.results = AppRunnerResult()
+        self.startTime = perf_counter()
+        pass
+
+    def end(self):
+        end = perf_counter()
+        self.results.set_duration_ms((end - self.startTime) * 1000)
         pass
 
     def execute_prompt(self, prompt: str) -> int :
+        self.start()
         result = self.runner.execute_prompt(prompt)
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
+        self.start()
         result = self.runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=TicketAnalysis))
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 
     def execute_ticket_analysis_with_ticket_id(self, ticket_id: str) -> int:
+        self.start()
         tickets_tools = TicketTools(TICKETS)
         context_items = tuple([
             ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=tickets_tools.get_tools_schema()))
+        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=tickets_tools.get_tools_schema(), parallel_tool_calls=False))
         self.results.add_llm_result(self.runner.get_results())
 
         if (result != 0):
@@ -68,12 +84,20 @@ class App:
         ticket_to_send = 0
 
         for tool_function in tools_to_call:
+            if ticket_to_send > 1:
+                sys.stderr.write("Error: too many call to tools")
+                self.results.mark_error("Error: too many call to tools", "ExceedToolCall")
+                self.print_results()
+                return 1
+
             if tool_function.name == "get_ticket":
                 try :
+                    start = perf_counter()
                     ticket: Ticket = tickets_tools.get_ticket(**tool_function.parameters)
                     ticket_json = ticket.to_json()
+                    end = perf_counter()
 
-                    self.results.add_tool_call(0)
+                    self.results.add_tool_call((end - start) * 1000)
                     tool_outputs.append({
                         "type": "function_call_output",
                         "call_id": tool_function.call_id,
@@ -92,19 +116,24 @@ class App:
 
             else:
                 sys.stderr.write("Request invalid tool: " + tool_function.name)
+                self.results.mark_error("Request invalid tool: " + tool_function.name, "InvalidTool")
+                self.print_results()
                 return 1
 
         if ticket_to_send <= 0:
+            self.results.mark_error("No ticket founded", "NoTicketToSend")
+            self.print_results()
             return 1
 
         result = self.runner.execute_inputs("Répond à l'instruction suivante:", tool_outputs, LLMClientGenerateParameter(last_response_id=self.runner.get_results().id, structured_type=TicketAnalysis))
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 
     def execute_ticket_analysis_with_ticket_id_no_tools_sent(self, ticket_id: str) -> int:
-        tickets_tools = TicketTools(TICKETS)
+        self.start()
         context_items = tuple([
             ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
             "priority, current status and affected component." \
@@ -113,10 +142,12 @@ class App:
         result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=[]))
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 
     def execute_ticket_analysis_with_ticket_id_no_tools_used(self, ticket_id: str) -> int:
+        self.start()
         tickets_tools = TicketTools(TICKETS)
         context_items = tuple([
             ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
@@ -126,13 +157,16 @@ class App:
         result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=tickets_tools.get_tools_schema(), tool_choice="none"))
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 
     def execute_code_review(self, context_items: tuple[ContextItem]) -> int :
+        self.start()
         result = self.runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=CodeReviewResult))
         self.results.add_llm_result(self.runner.get_results())
 
+        self.end()
         self.print_results()
         return result
 

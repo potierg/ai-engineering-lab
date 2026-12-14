@@ -124,6 +124,7 @@ class Runner:
         llm_client = LLMClient(self.client, self.model_config.name)
         self.llm_response: LLMResult = llm_client.generate(prompt, self.requested_output_token, parameters)
         self.llm_response.set_metrics(self.metrics)
+        self.llm_response.llm_api_called = True
         
         if self.llm_response.error != None:
             return 1

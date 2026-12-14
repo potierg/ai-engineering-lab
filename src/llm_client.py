@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 class LLMClientGenerateParameter:
     tool_choice: str | None = None
     tools_list: object | None = None
+    parallel_tool_calls: bool = False
     last_response_id: str | None =  None
     structured_type: Any = None
     inputs: object = None
@@ -93,7 +94,8 @@ class LLMClient:
             "model": self.model,
             "tools": parameters.tools_list,
             "input": prompt,
-            "max_output_tokens": limit_output_token
+            "max_output_tokens": limit_output_token,
+            "parallel_tool_calls": parameters.parallel_tool_calls
         }
 
         if (parameters and parameters.last_response_id != None):

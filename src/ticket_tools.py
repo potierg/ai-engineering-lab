@@ -1,25 +1,7 @@
 from src.models import Ticket
 
-
-TICKETS = {
-    "DEMO-142": {
-        "title": "Submit button remains disabled",
-        "description": (
-            "The submit button remains disabled "
-            "after correcting an invalid email."
-        ),
-        "priority": "high",
-        "status": "open",
-        "component": "contact-form"
-    },
-    "DEMO-143": {
-        "title": "Incorrect dashboard label",
-        "description": "A dashboard label contains a typo.",
-        "priority": "low",
-        "status": "open",
-        "component": "dashboard"
-    }
-}
+class TicketNotFound(Exception):
+    pass
 
 class TicketTools:
     tickets_list: dict[str, Ticket]
@@ -30,7 +12,7 @@ class TicketTools:
     def get_ticket(self, ticket_id: str) -> Ticket:
         ticket = self.tickets_list.get(ticket_id)
         if (ticket == None):
-            raise Exception("Ticket " + ticket_id + " introuvable")
+            raise TicketNotFound("Ticket " + ticket_id + " introuvable")
 
         return ticket
 
