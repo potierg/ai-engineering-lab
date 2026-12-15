@@ -13,17 +13,18 @@ from src.tools.build_tools import BuildTools
 from src.tools.ticket_tools import TicketTools
 
 class TestAppTicketRunner(unittest.TestCase):
-    client = MagicMock()
     model = "gpt-5.4"
 
     allowed_tools = ["get_ticket"]
 
-    app = App(LLMRunner(client, 
-        ModelConfig(model, 3000, 100, Decimal("2"), Decimal("10")),
-        100,
-        Decimal("0.10"),
-        24000)
-    )
+    def setUp(self):
+        self.client = MagicMock()
+        self.app = App(LLMRunner(self.client,
+            ModelConfig(self.model, 3000, 100, Decimal("2"), Decimal("10")),
+            100,
+            Decimal("0.10"),
+            24000)
+        )
 
     def test_get_ticket_success(self):
         self.app.ticket_orchestrator.llm_runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
@@ -251,7 +252,6 @@ class TestAppTicketRunner(unittest.TestCase):
         self.assertIsNone(self.app.ticket_orchestrator.results.structured_object)
         pass
 
-
     def test_registered_but_unauthorized_tool(self):
         self.app.ticket_orchestrator.llm_runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
@@ -296,7 +296,7 @@ class TestAppTicketRunner(unittest.TestCase):
                     type= "function_call",
                     id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
                     call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
-                    name= "get_ticket_by_id",
+                    name= "get_ticket",
                     arguments="{\"ticket_id\":\"DEMO-142\"}",
                     status="completed"
                 ),
@@ -315,6 +315,7 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ))
 
+        self.app.ticket_orchestrator.tool_registry.definitions["get_ticket"] = MagicMock()
         self.app.ticket_orchestrator.tool_registry.definitions["get_build_status"] = MagicMock()
 
         output = io.StringIO()
@@ -322,4 +323,6 @@ class TestAppTicketRunner(unittest.TestCase):
             code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Error: too many call to tools")
-        pass
+
+        self.app.ticket_orchestrator.tool_registry.definitions["get_ticket"].assert_not_called()
+        self.app.ticket_orchestrator.tool_registry.definitions["get_build_status"].assert_not_called()

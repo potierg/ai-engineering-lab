@@ -1,18 +1,8 @@
 from src.models import Build, BuildStatus, ToolDefinition
 
 BUILDS = {
-    "BUILD-42": {
-        "id": "BUILD-42",
-        "status": "failed",
-        "branch": "feature/contact-form",
-        "failed_tests": 2
-    },
-    "BUILD-43": {
-        "id": "BUILD-43",
-        "status": "success",
-        "branch": "main",
-        "failed_tests": 0
-    }
+    "BUILD-42": Build("BUILD-42", BuildStatus.FAILED, "feature/contact-form", 2),
+    "BUILD-43": Build("BUILD-43", BuildStatus.SUCCESS, "main", 0)
 }
 
 class BuildNotFound(Exception):

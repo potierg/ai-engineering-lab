@@ -3,7 +3,7 @@ from time import perf_counter
 
 from src.llm_client import LLMClientGenerateParameter
 from src.llm_runner import LLMRunner
-from src.models import AppRunnerResult, ContextItem, ContextRole, Ticket, TicketAnalysis
+from src.models import AppRunnerResult, ContextItem, ContextRole, Ticket, TicketAnalysis, ToolEntity
 from src.tools.tools_registry import ToolsRegistry, InvalidTool
 
 class TicketOrchestrator:
@@ -67,11 +67,12 @@ class TicketOrchestrator:
             if (tool_function.name not in self.allowed_tools):
                 sys.stderr.write("Unauthaurized tool requested: " + tool_function.name)
                 self.results.mark_error("Unauthaurized tool requested: " + tool_function.name, "UnautorizedTool")
+                self.print_results()
                 return 1
 
             try :
                 start = perf_counter()
-                ticket: Ticket = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
+                ticket: ToolEntity = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
                 ticket_json = ticket.to_json()
                 end = perf_counter()
 
@@ -86,17 +87,19 @@ class TicketOrchestrator:
             except TypeError as e:
                 sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name)
                 self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
-
-            except Exception as e:
-                sys.stderr.write(repr(e))
-                self.results.mark_error("Error", repr(e))
-                pass
+                self.print_results()
+                return 1
 
             except InvalidTool as e:
                 sys.stderr.write("Request uregistered tool: " + tool_function.name)
                 self.results.mark_error("Request uregistered tool: " + tool_function.name, "InvalidTool")
                 self.print_results()
                 return 1
+
+            except Exception as e:
+                sys.stderr.write(repr(e))
+                self.results.mark_error("Error", repr(e))
+                pass
 
         if ticket_to_send <= 0:
             self.results.mark_error("No ticket founded", "NoTicketToSend")

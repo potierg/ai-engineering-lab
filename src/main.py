@@ -1,4 +1,3 @@
-import dataclasses
 from decimal import Decimal
 import json
 import logging
@@ -17,7 +16,7 @@ from src.llm_runner import LLMRunner
 from src.ticket_orchestrator import TicketOrchestrator
 from src.tools.build_tools import BuildTools
 from src.tools.ticket_tools import TicketTools
-from src.tools.tools_registry import InvalidTool, ToolsRegistry
+from src.tools.tools_registry import ToolsRegistry
 
 load_dotenv()
 
@@ -70,7 +69,7 @@ class App:
         return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_sent(ticket_id)
 
     def execute_ticket_analysis_with_ticket_id_no_tools_used(self, ticket_id: str) -> int:
-        return self.execute_ticket_analysis_with_ticket_id_no_tools_used(ticket_id)
+        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_used(ticket_id)
 
     def execute_code_review(self, context_items: tuple[ContextItem]) -> int :
         self.start()

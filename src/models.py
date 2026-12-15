@@ -370,8 +370,12 @@ class TicketStatus(str, Enum):
     OPEN = "open"
     CLOSE = "close"
 
+class ToolEntity:
+    def to_json(self):
+        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
+
 @dataclass
-class Ticket:
+class Ticket(ToolEntity):
     id: str
     title: str
     description: str | list
@@ -379,15 +383,12 @@ class Ticket:
     status: TicketStatus
     component: str
 
-    def to_json(self):
-        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
-
 class BuildStatus(str, Enum):
     SUCCESS = "success"
     FAILED = "failed"
 
 @dataclass
-class Build:
+class Build(ToolEntity):
     id: str
     status: BuildStatus
     branch: str

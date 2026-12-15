@@ -34,9 +34,8 @@ class ToolsRegistry:
             try:
                 schema = self.get(name).definition
                 schemas.append(schema)
-                pass
             except:
-                pass
+                raise InvalidTool("The definition of " + name + " is not registered")
 
         return schemas
 
