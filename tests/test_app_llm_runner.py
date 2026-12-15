@@ -5,14 +5,14 @@ from unittest.mock import MagicMock
 
 from src.llm_client import LLMClientGenerateParameter
 from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, Ticket, TicketAnalysis, TicketPriority, TicketStatus
-from src.runner import Runner
+from src.llm_runner import LLMRunner
 
-class TestAppRunner(unittest.TestCase):
+class TestAppLLMRunner(unittest.TestCase):
     def test_runner_not_execute_generate_if_cost_too_high(self):
 
         client = MagicMock()
 
-        app = Runner(client, ModelConfig("gpt-5.4", 20000, 2000, 10, 15), 10000, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 20000, 2000, 10, 15), 10000, 0.01, 24000)
         app._generate_response = MagicMock()
 
         prompt = "This prompt is not gonna work";
@@ -28,7 +28,7 @@ class TestAppRunner(unittest.TestCase):
     def test_runner_not_execute_generate_if_context_too_big(self):
         client = MagicMock()
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 20, 10, 15), 10000, 0.01, 30)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 20, 10, 15), 10000, 0.01, 30)
         app._generate_response = MagicMock()
 
         prompt = "This prompt is not gonna work. The context will be too big for allowed any transaction";
@@ -52,7 +52,7 @@ class TestAppRunner(unittest.TestCase):
             status="completed"
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app._generate_response = MagicMock(return_value=0)
 
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
@@ -80,7 +80,7 @@ class TestAppRunner(unittest.TestCase):
             status="completed"
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
 
         app.execute_prompt(prompt_to_send)
@@ -143,7 +143,7 @@ class TestAppRunner(unittest.TestCase):
             )
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNone(app.get_results().error)
@@ -165,7 +165,7 @@ class TestAppRunner(unittest.TestCase):
             )
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
@@ -200,7 +200,7 @@ class TestAppRunner(unittest.TestCase):
             )
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
@@ -220,7 +220,7 @@ class TestAppRunner(unittest.TestCase):
             )
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
@@ -231,7 +231,7 @@ class TestAppRunner(unittest.TestCase):
     def test_refuse_generate_response(self):
         client = MagicMock()
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30, 20, 10, 15), 100, 0.01, 24)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30, 20, 10, 15), 100, 0.01, 24)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
 
         self.assertIsNotNone(app.get_results().error)
@@ -256,7 +256,7 @@ class TestAppRunner(unittest.TestCase):
             status="completed"
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 100, 20, 10, 15), 10, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 100, 20, 10, 15), 10, 0.01, 24000)
         app.execute_prompt("Test")
 
         self.assertIsNone(app.get_results().error)
@@ -285,7 +285,7 @@ class TestAppRunner(unittest.TestCase):
             )
         ))
 
-        app = Runner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=CodeReviewResult))
 
         self.assertIsNone(app.get_results().error)

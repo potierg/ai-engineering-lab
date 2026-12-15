@@ -4,7 +4,7 @@ from decimal import Decimal
 from enum import Enum
 import json
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -381,3 +381,20 @@ class Ticket:
 
     def to_json(self):
         return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
+
+class BuildStatus(str, Enum):
+    SUCCESS = "success"
+    FAILED = "failed"
+
+@dataclass
+class Build:
+    id: str
+    status: BuildStatus
+    branch: str
+    failed_tests: int
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    name: str
+    definition: object
+    function: Callable[..., Any]

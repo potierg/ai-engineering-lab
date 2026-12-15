@@ -12,7 +12,7 @@ from src.token_counter import TokenCounter
 logger = logging.getLogger(__name__)
 budgetManager = BudgetManager()
 
-class Runner:
+class LLMRunner:
     model_config: ModelConfig | None
     requested_output_token: int = 0
     limit_cost_per_request: Decimal = Decimal('0')

@@ -19,7 +19,12 @@ Before each model call, the application assembles the context, estimates its tok
 ```mermaid
 flowchart LR
     CLI[CLI: src/main.py] --> APP[App]
-    APP --> RUNNER[Runner]
+    APP --> RUNNER[LLMRunner]
+    APP --> ORCH[TicketOrchestrator]
+    ORCH --> RUNNER
+    ORCH --> REG[ToolsRegistry]
+    REG --> TT[TicketTools]
+    REG --> BT[BuildTools]
     RUNNER --> CM[ContextManager]
     CM --> TC[TokenCounter: tiktoken]
     RUNNER --> BM[BudgetManager]
@@ -28,18 +33,17 @@ flowchart LR
     API --> RESULT[LLMResult]
     RESULT --> APPRESULT[AppRunnerResult aggregation]
     APPRESULT --> JSON[JSON on stdout]
-    APP --> TOOLS[TicketTools]
-    TOOLS --> APP
     SCHEMA[Pydantic schema] --> CLIENT
 ```
 
-- `App` selects the mode, executes local tools when requested, aggregates results, and writes JSON to standard output.
-- `Runner` builds the context and coordinates the checks and API call.
+- `App` selects the mode, configures the tool registry, and writes JSON results to standard output.
+- `LLMRunner` builds the context and coordinates the checks and API call. `TicketOrchestrator` runs the ticket tool workflow and aggregates its model and tool results.
 - `ContextManager` selects required and prioritized items within the context budget.
 - `TokenCounter` estimates text size with `tiktoken` for the selected model.
 - `BudgetManager` compares this estimate with the configured context, output, and cost limits.
 - `LLMClient` calls `responses.create()` for text and tool requests, and `responses.parse()` for structured output.
-- `TicketTools` exposes a local `get_ticket` function and returns ticket data to the model through a `function_call_output` item.
+- `ToolsRegistry` stores named tool schemas and their local handlers, rejects duplicate names, selects schemas for a request, and resolves tool calls.
+- `TicketTools` and `BuildTools` provide the local `get_ticket` and `get_build_status` tools. The ticket workflow currently allows only `get_ticket` calls.
 - Pydantic models define the expected structure. `LLMResult` represents one model call; `AppRunnerResult` aggregates usage and execution metrics across the workflow.
 
 ## 3. Installation and dependencies
@@ -98,7 +102,6 @@ These prices and limits are local constants; the application does not retrieve c
 | `ticket_analysis` | None | Analyzes the built-in synthetic ticket using structured output. |
 | `ticket_analysis_by_id` | Ticket ID | Uses the `get_ticket` tool to retrieve a local ticket, then returns a structured analysis. |
 | `ticket_analysis_by_id_(test_no_tool)` | Ticket ID | Diagnostic scenario that sends an empty tool list. |
-| `ticket_analysis_by_id_(test_no_tool_choice)` | Ticket ID | Diagnostic scenario that sends the tool schema with `tool_choice="none"`. |
 | `code_review` | None | Runs structured code-review analysis on the built-in synthetic example; it does not edit code. |
 
 Examples:
@@ -108,7 +111,6 @@ python -m src.main prompt "Summarize this fictional example in two sentences: be
 python -m src.main ticket_analysis
 python -m src.main ticket_analysis_by_id DEMO-142
 python -m src.main 'ticket_analysis_by_id_(test_no_tool)' DEMO-142
-python -m src.main 'ticket_analysis_by_id_(test_no_tool_choice)' DEMO-142
 python -m src.main code_review
 ```
 
@@ -121,12 +123,12 @@ The local ticket IDs are `DEMO-142` and `DEMO-143`.
 | Field | Shape | Meaning |
 | --- | --- | --- |
 | `usage` | Object: `input_token`, `output_token`, `total_token` | Token counts accumulated across model calls. |
-| `execution_metrics` | Object: `llm_calls`, `tool_calls`, `llm_duration_ms`, `tool_duration_ms` | Call counts and accumulated duration fields. Tool duration is currently recorded as `0`. |
+| `execution_metrics` | Object: `llm_calls`, `tool_calls`, `llm_duration_ms`, `tool_duration_ms` | Call counts and accumulated duration fields. |
 | `model` | String | Model name from the most recent model response. |
 | `response` | String or `null` | Free-form text response, when present. |
 | `structured_object` | Object or `null` | Parsed Pydantic result, when present. |
 | `tools_call` | Array or `null` | Function calls from the most recent model response, when present. |
-| `duration_ms` | Number | Sum of model-call durations. |
+| `duration_ms` | Number | Total elapsed time for the workflow. |
 | `status` | String or `null` | Workflow status. |
 | `error` | Object or `null` | Error `code`, `message`, and optional `cause`. |
 | `metrics` | Object or `null` | `original_input_tokens`, `selected_input_tokens`, `excluded_items_count`, `token_savings`, and `token_savings_percent`. |
@@ -144,7 +146,7 @@ For a completed tool-assisted ticket analysis, the output has this shape (values
     "llm_calls": 2,
     "tool_calls": 1,
     "llm_duration_ms": 842,
-    "tool_duration_ms": 0
+    "tool_duration_ms": 1
   },
   "model": "gpt-5.4",
   "response": null,
@@ -170,7 +172,7 @@ For a completed tool-assisted ticket analysis, the output has this shape (values
 }
 ```
 
-`usage`, `duration_ms`, and context token metrics are accumulated across the model calls in the workflow. A tool-assisted analysis normally makes two model calls: one to request the tool, followed by one to produce the structured analysis. Once the structured follow-up completes, `tools_call` is normally `null` because it reflects the most recent model response.
+`usage`, model duration, and context token metrics are accumulated across model calls in the workflow. Tool execution time is measured separately. A tool-assisted analysis normally makes two model calls: one to request the tool, followed by one to produce the structured analysis. Once the structured follow-up completes, `tools_call` is normally `null` because it reflects the most recent model response.
 
 ## 6. Structured-mode usage from Python
 
@@ -191,10 +193,10 @@ from openai import OpenAI
 
 from src.llm_client import LLMClientGenerateParameter
 from src.models import ContextItem, ContextRole, ModelConfig, TicketAnalysis
-from src.runner import Runner
+from src.llm_runner import LLMRunner
 
 client = OpenAI()  # reads OPENAI_API_KEY from the environment
-runner = Runner(
+runner = LLMRunner(
     client,
     ModelConfig(
         name="gpt-5.4",
@@ -227,15 +229,37 @@ print(result.to_json())
 The `ticket_analysis_by_id` scenario demonstrates the complete tool cycle:
 
 1. The model receives the `get_ticket` function schema and may return a function call with JSON arguments.
-2. The application parses those arguments and executes `TicketTools.get_ticket()` locally.
+2. `TicketOrchestrator` checks the requested tool against its allowlist and resolves it through `ToolsRegistry`, which executes the registered `TicketTools.get_ticket()` handler locally.
 3. The application sends a `function_call_output` containing the original `call_id` and the ticket JSON, along with the previous response ID.
 4. The model returns a `TicketAnalysis` object, validated against the Pydantic schema.
+
+`App` registers both `get_ticket` and `get_build_status`. The current ticket workflow allows only `get_ticket`; registering a tool does not by itself make it available to that workflow. A registry can select schemas and call registered handlers directly:
+
+```python
+from src.tools.build_tools import BuildTools
+from src.tools.ticket_tools import TicketTools
+from src.tools.tools_registry import ToolsRegistry
+
+registry = ToolsRegistry()
+registry.register(TicketTools().get_ticket_definition())
+registry.register(BuildTools().get_build_status_definition())
+
+schemas = registry.get_schemas(["get_ticket"])
+ticket = registry.resolve("get_ticket", {"ticket_id": "DEMO-142"})
+print(ticket.to_json())
+```
 
 The relevant API parameters can also be set from Python:
 
 ```python
+from src.tools.ticket_tools import TicketTools
+from src.tools.tools_registry import ToolsRegistry
+
+registry = ToolsRegistry()
+registry.register(TicketTools().get_ticket_definition())
+
 tool_parameters = LLMClientGenerateParameter(
-    tools_list=ticket_tools.get_tools_schema(),
+    tools_list=registry.get_schemas(["get_ticket"]),
     # Optional: set tool_choice="none" to prevent the model from calling a tool.
 )
 ```
@@ -264,8 +288,9 @@ To run a specific file or case:
 
 ```bash
 python -m pytest -q tests/test_context_manager.py
-python -m pytest -q tests/test_app_runner.py::TestAppRunner::test_structured_object_valid
-python -m pytest -q tests/test_ticket_tools.py tests/test_app_ticket_runner.py
+python -m pytest -q tests/test_app_llm_runner.py
+python -m pytest -q tests/tools/test_ticket_tools.py tests/tools/test_build_tools.py tests/tools/test_tool_registry.py
+python -m pytest -q tests/test_runner_contract.py tests/test_app_ticket_runner.py
 ```
 
 The tests use mocked API responses and synthetic inputs; they do not make real API calls.
@@ -278,13 +303,14 @@ The tests use mocked API responses and synthetic inputs; they do not make real A
 - Optional items are considered by priority; an optional item that does not fit does not prevent the manager from considering later items.
 - In structured mode, `responses.parse()` provides the parsed result and validates it against the supplied Pydantic schema.
 - Tool outputs are linked to the model's function call using its `call_id`, then included in the follow-up request.
+- `ToolsRegistry` rejects duplicate tool names and only resolves registered names. The ticket workflow applies a separate allowlist that currently permits `get_ticket` only, even though `get_build_status` is registered by `App`.
 - Failures are represented in the JSON result. Statuses include `success`, `providerFailure`, `transportFailure`, `costExceed`, `contextManagerError`, `configError`, `appException`, and `error` for application-level tool errors.
-- `usage` reports accumulated API token counts when available. `execution_metrics` reports model and tool call counts and duration fields; tool execution time is currently recorded as zero.
+- `usage` reports accumulated API token counts when available. `execution_metrics` reports model and tool call counts and their measured durations.
 
 ### Limitations
 
 - The pre-request budget check estimates tokens for the context text with `tiktoken` and uses the requested maximum output limit. It does not include the Pydantic schema passed to `responses.parse()`. For structured requests, the estimated input usage and cost may omit schema-related usage; the estimate is not a guaranteed upper bound. Check `usage` after the call for the token counts reported by the API.
-- The tool-call example uses the in-memory ticket records defined in `src/main.py`; it does not connect to an external ticket system.
+- The ticket and build tools use in-memory records in `src/tools/ticket_tools.py` and `src/tools/build_tools.py`; they do not connect to external systems. The ticket workflow currently exposes only the ticket lookup tool.
 - Prices used for the estimate are hard-coded in `src/main.py`. They may differ from current pricing or from the model selected in `MODEL`.
 - `tiktoken` provides a local estimate; API-reported usage is the reference for a completed request.
 - Pydantic validation guarantees the declared structure and constraints, not the truth, completeness, or semantic relevance of the model's analysis.

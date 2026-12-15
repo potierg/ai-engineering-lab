@@ -1,5 +1,4 @@
 from contextlib import redirect_stdout
-import dataclasses
 from decimal import Decimal
 import io
 import json
@@ -11,7 +10,11 @@ import openai
 
 from src.main import App
 from src.models import ContextItem, ContextRole, ModelConfig, TicketAnalysis, _json_default
-from src.runner import Runner
+from src.llm_runner import LLMRunner
+
+from src.tools.tools_registry import ToolsRegistry
+from src.tools.build_tools import BuildTools
+from src.tools.ticket_tools import TicketTools
 
 class TestRunnerContract(unittest.TestCase):
 
@@ -34,8 +37,12 @@ class TestRunnerContract(unittest.TestCase):
         ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
     ])
 
+    tool_registry: ToolsRegistry = ToolsRegistry()
+    tool_registry.register(TicketTools().get_ticket_definition())
+    tool_registry.register(BuildTools().get_build_status_definition())
+
     def test_prompt_success(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 32000, 8000, Decimal("2"), Decimal("10")),
                 2000,
                 Decimal("0.10"),
@@ -69,7 +76,7 @@ class TestRunnerContract(unittest.TestCase):
         pass
 
     def test_structured_object_success(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 32000, 8000, Decimal("2"), Decimal("10")),
                 2000,
                 Decimal("0.10"),
@@ -107,7 +114,7 @@ class TestRunnerContract(unittest.TestCase):
         pass
 
     def test_structured_object_fake_success(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 32000, 8000, Decimal("2"), Decimal("10")),
                 2000,
                 Decimal("0.10"),
@@ -155,7 +162,7 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['usage'])
 
     def test_budget_not_allowed(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 10, 8, Decimal("2"), Decimal("10")),
                 20,
                 Decimal("0.10"),
@@ -185,7 +192,7 @@ class TestRunnerContract(unittest.TestCase):
         pass
 
     def test_provider_exception(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 32000, 8000, Decimal("2"), Decimal("10")),
                 2000,
                 Decimal("0.10"),
@@ -215,7 +222,7 @@ class TestRunnerContract(unittest.TestCase):
 
     def test_success_then_fail(self):
 
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 30, 10, Decimal("2"), Decimal("10")),
                 10,
                 Decimal("0.10"),
@@ -257,7 +264,7 @@ class TestRunnerContract(unittest.TestCase):
 
 
     def test_ticket_analysis_by_id(self):
-        app = App(Runner(self.client, 
+        app = App(LLMRunner(self.client, 
                 ModelConfig(self.model, 3000, 100, Decimal("2"), Decimal("10")),
                 100,
                 Decimal("0.10"),

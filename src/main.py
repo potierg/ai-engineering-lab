@@ -12,27 +12,33 @@ from openai import OpenAI
 from src.budget_manager import BudgetManager
 from src.llm_client import LLMClientGenerateParameter
 from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, LLMResult, ModelConfig, Ticket, TicketAnalysis, TicketPriority, TicketStatus
-from src.runner import Runner
+from src.llm_runner import LLMRunner
 
-from src.ticket_tools import TicketTools
+from src.ticket_orchestrator import TicketOrchestrator
+from src.tools.build_tools import BuildTools
+from src.tools.ticket_tools import TicketTools
+from src.tools.tools_registry import InvalidTool, ToolsRegistry
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 budgetManager = BudgetManager()
 
-TICKETS: dict[str, Ticket] = {
-    "DEMO-142": Ticket("DEMO-142", "Submit button remains disabled", ("The submit button remains disabled", "after correcting an invalid email."), TicketPriority.HIGH, TicketStatus.OPEN, "contact-form"),
-    "DEMO-143": Ticket("DEMO-143", "Incorrect dashboard label", "A dashboard label contains a typo.", TicketPriority.LOW, TicketStatus.OPEN, "dashboard"),
-}
-
 class App:
-    runner: Runner
+    runner: LLMRunner
     results: AppRunnerResult
     startTime: float = 0
+    tool_registry: ToolsRegistry
 
-    def __init__(self, runner: Runner):
+    ticket_orchestrator: TicketOrchestrator
+
+    def __init__(self, runner: LLMRunner):
         self.runner = runner
+        self.tool_registry = ToolsRegistry()
+        self.tool_registry.register(TicketTools().get_ticket_definition())
+        self.tool_registry.register(BuildTools().get_build_status_definition())
+
+        self.ticket_orchestrator = TicketOrchestrator(self.runner, self.tool_registry)
         pass
 
     def start(self):
@@ -55,111 +61,16 @@ class App:
         return result
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
-        self.start()
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=TicketAnalysis))
-        self.results.add_llm_result(self.runner.get_results())
-
-        self.end()
-        self.print_results()
-        return result
+        return self.ticket_orchestrator.execute_ticket_analysis(context_items)
 
     def execute_ticket_analysis_with_ticket_id(self, ticket_id: str) -> int:
-        self.start()
-        tickets_tools = TicketTools(TICKETS)
-        context_items = tuple([
-            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
-            "priority, current status and affected component." \
-            "Use the available tool to retrieve the ticket.", 100, True)
-        ])
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=tickets_tools.get_tools_schema(), parallel_tool_calls=False))
-        self.results.add_llm_result(self.runner.get_results())
-
-        if (result != 0):
-            self.print_results()
-            return result
-
-        tools_to_call = self.runner.get_results().tools_call
-        tool_outputs = []
-
-        ticket_to_send = 0
-
-        if len(tools_to_call) > 1:
-            sys.stderr.write("Error: too many call to tools")
-            self.results.mark_error("Error: too many call to tools", "ExceedToolCall")
-            self.print_results()
-            return 1
-
-        for tool_function in tools_to_call:
-            if tool_function.name == "get_ticket":
-                try :
-                    start = perf_counter()
-                    ticket: Ticket = tickets_tools.get_ticket(**tool_function.parameters)
-                    ticket_json = ticket.to_json()
-                    end = perf_counter()
-
-                    self.results.add_tool_call((end - start) * 1000)
-                    tool_outputs.append({
-                        "type": "function_call_output",
-                        "call_id": tool_function.call_id,
-                        "output": ticket_json,
-                    })
-                    ticket_to_send+=1
-
-                except TypeError as e:
-                    sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name)
-                    self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
-
-                except Exception as e:
-                    sys.stderr.write(repr(e))
-                    self.results.mark_error("Error", repr(e))
-                    pass
-
-            else:
-                sys.stderr.write("Request invalid tool: " + tool_function.name)
-                self.results.mark_error("Request invalid tool: " + tool_function.name, "InvalidTool")
-                self.print_results()
-                return 1
-
-        if ticket_to_send <= 0:
-            self.results.mark_error("No ticket founded", "NoTicketToSend")
-            self.print_results()
-            return 1
-
-        result = self.runner.execute_inputs("Répond à l'instruction suivante:", tool_outputs, LLMClientGenerateParameter(last_response_id=self.runner.get_results().id, structured_type=TicketAnalysis))
-        self.results.add_llm_result(self.runner.get_results())
-
-        self.end()
-        self.print_results()
-        return result
+        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id(ticket_id)
 
     def execute_ticket_analysis_with_ticket_id_no_tools_sent(self, ticket_id: str) -> int:
-        self.start()
-        context_items = tuple([
-            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
-            "priority, current status and affected component." \
-            "Use the available tool to retrieve the ticket.", 100, True)
-        ])
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=[]))
-        self.results.add_llm_result(self.runner.get_results())
-
-        self.end()
-        self.print_results()
-        return result
+        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_sent(ticket_id)
 
     def execute_ticket_analysis_with_ticket_id_no_tools_used(self, ticket_id: str) -> int:
-        self.start()
-        tickets_tools = TicketTools(TICKETS)
-        context_items = tuple([
-            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
-            "priority, current status and affected component." \
-            "Use the available tool to retrieve the ticket.", 100, True)
-        ])
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=tickets_tools.get_tools_schema(), tool_choice="none"))
-        self.results.add_llm_result(self.runner.get_results())
-
-        self.end()
-        self.print_results()
-        return result
+        return self.execute_ticket_analysis_with_ticket_id_no_tools_used(ticket_id)
 
     def execute_code_review(self, context_items: tuple[ContextItem]) -> int :
         self.start()
@@ -188,7 +99,7 @@ if __name__ == "__main__":
         logger.exception("The MODEL is not set in env vars")
         sys.exit(1)
 
-    app = App(Runner(client,
+    app = App(LLMRunner(client,
             ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10")),
             2000,
             Decimal("0.10"),
