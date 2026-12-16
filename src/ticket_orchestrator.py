@@ -3,8 +3,8 @@ from time import perf_counter
 
 from src.llm_client import LLMClientGenerateParameter
 from src.llm_runner import LLMRunner
-from src.models import AppRunnerResult, ContextItem, ContextRole, Ticket, TicketAnalysis, ToolEntity
-from src.tools.tools_registry import ToolsRegistry, InvalidTool
+from src.models import AppRunnerResult, ContextItem, ContextRole, TicketAnalysis
+from src.tools.tools_registry import ToolEntity, ToolsRegistry, InvalidTool
 
 class TicketOrchestrator:
     llm_runner: LLMRunner

@@ -1,6 +1,11 @@
-from typing import Any
+import dataclasses
+import json
+from typing import Any, Callable
 
-from src.models import ToolDefinition
+from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic.dataclasses import dataclass
+
+from src.models import _json_default
 
 class ToolFormat(Exception):
     pass
@@ -10,6 +15,24 @@ class ToolConflict(Exception):
 
 class InvalidTool(Exception):
     pass
+
+class InvalidToolArguments(Exception):
+    pass
+
+class ToolExecutionError(Exception):
+    pass
+
+class ToolEntity:
+    def to_json(self):
+        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
+
+class ToolDefinition(BaseModel):
+    name: str
+    definition: dict[str, Any]
+    function: Callable[..., Any]
+    args_type: Any
+
+    model_config = ConfigDict(strict=True, extra="forbid")
 
 class ToolsRegistry:
     definitions: dict[str, ToolDefinition] = dict([])
@@ -24,6 +47,11 @@ class ToolsRegistry:
         json_schema = tool.definition
         if json_schema['name'] != tool.name:
             raise ToolFormat("The tool name doesn't match the name in the definition")
+
+        try:
+            tool.definition['parameters'] = tool.args_type.model_json_schema()
+        except:
+            raise ToolFormat("The tool args_type is invalid, pydantic model expected")
 
         self.definitions[tool.name] = tool
         return True
@@ -50,4 +78,13 @@ class ToolsRegistry:
 
     def resolve(self, name: str, parameters: Any):
         definition = self.get(name)
-        return definition.function(**parameters)
+
+        try:
+            args = definition.args_type.model_validate(parameters)
+        except ValidationError as e:
+            raise InvalidToolArguments(str(e)) from e
+
+        try:
+            return definition.function(args)
+        except Exception as e:
+            raise ToolExecutionError(e)

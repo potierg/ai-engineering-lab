@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from src.llm_client import LLMClientGenerateParameter
-from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, Ticket, TicketAnalysis, TicketPriority, TicketStatus
+from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, TicketAnalysis
 from src.llm_runner import LLMRunner
 
 class TestAppLLMRunner(unittest.TestCase):

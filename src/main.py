@@ -10,7 +10,7 @@ from openai import OpenAI
 
 from src.budget_manager import BudgetManager
 from src.llm_client import LLMClientGenerateParameter
-from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, LLMResult, ModelConfig, Ticket, TicketAnalysis, TicketPriority, TicketStatus
+from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig
 from src.llm_runner import LLMRunner
 
 from src.ticket_orchestrator import TicketOrchestrator

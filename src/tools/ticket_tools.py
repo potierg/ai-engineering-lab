@@ -1,4 +1,27 @@
-from src.models import Ticket, TicketPriority, TicketStatus, ToolDefinition
+from enum import Enum
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.dataclasses import dataclass
+
+from src.tools.tools_registry import ToolDefinition, ToolEntity
+
+class TicketPriority(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+class TicketStatus(str, Enum):
+    OPEN = "open"
+    CLOSE = "close"
+
+@dataclass
+class Ticket(ToolEntity):
+    id: str
+    title: str
+    description: str | list
+    priority: TicketPriority
+    status: TicketStatus
+    component: str
 
 
 TICKETS: dict[str, Ticket] = {
@@ -9,34 +32,25 @@ TICKETS: dict[str, Ticket] = {
 class TicketNotFound(Exception):
     pass
 
+class GetTicketArguments(BaseModel):
+    ticket_id: str = Field(min_length=1, description="The unique identifier of the ticket")
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
 class TicketTools:
     tickets_list: dict[str, Ticket] = TICKETS
 
-    def get_ticket(self, ticket_id: str) -> Ticket:
-        if isinstance(ticket_id, str) == False:
-            raise TypeError()
-
-        ticket = self.tickets_list.get(ticket_id)
+    def get_ticket(self, args: GetTicketArguments) -> Ticket:
+        ticket = self.tickets_list.get(args.ticket_id)
         if (ticket == None):
-            raise TicketNotFound("Ticket " + ticket_id + " introuvable")
+            raise TicketNotFound("Ticket " + args.ticket_id + " introuvable")
 
         return ticket
 
     def get_ticket_definition(self) -> ToolDefinition:
-        return ToolDefinition("get_ticket", {
+        return ToolDefinition(name="get_ticket", definition={
             "type": "function",
             "name": "get_ticket",
             "strict": True,
-            "description": "Get a ticket from the ticket app using is ticket id",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "ticket_id": {
-                        "type": "string",
-                        "description": "The unique identifier of the ticket",
-                    },
-                },
-                "required": ["ticket_id"],
-                "additionalProperties": False,
-            },
-        }, self.get_ticket)
+            "description": "Get a ticket from the ticket app using is ticket id"
+        }, function=self.get_ticket, args_type=GetTicketArguments)
