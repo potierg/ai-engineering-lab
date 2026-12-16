@@ -2,6 +2,9 @@ from typing import Any
 
 from src.models import ToolDefinition
 
+class ToolFormat(Exception):
+    pass
+
 class ToolConflict(Exception):
     pass
 
@@ -18,6 +21,10 @@ class ToolsRegistry:
         if self.contains(tool.name):
             raise ToolConflict("The definition is already registered")
 
+        json_schema = tool.definition
+        if json_schema['name'] != tool.name:
+            raise ToolFormat("The tool name doesn't match the name in the definition")
+
         self.definitions[tool.name] = tool
         return True
 
@@ -27,15 +34,12 @@ class ToolsRegistry:
 
         return self.definitions[name]
 
-    def get_schemas(self, names: list[str]) -> list[str]:
+    def get_schemas(self, names: list[str]) -> list[dict[str, Any]]:
         schemas = list([])
 
         for name in names:
-            try:
-                schema = self.get(name).definition
-                schemas.append(schema)
-            except:
-                raise InvalidTool("The definition of " + name + " is not registered")
+            schema = self.get(name).definition
+            schemas.append(schema)
 
         return schemas
 

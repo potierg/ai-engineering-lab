@@ -397,5 +397,5 @@ class Build(ToolEntity):
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
-    definition: object
+    definition: dict[str, Any]
     function: Callable[..., Any]
