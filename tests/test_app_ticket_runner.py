@@ -102,7 +102,7 @@ class TestAppTicketRunner(unittest.TestCase):
         with redirect_stderr(output):
             code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-999")
         self.assertEqual(code, 1)
-        self.assertEqual(output.getvalue(), "ToolExecutionError(TicketNotFound('Ticket DEMO-999 introuvable'))")
+        self.assertEqual(output.getvalue(), "An error happend in: get_ticket -> (Ticket DEMO-999 introuvable)")
 
         self.app.ticket_orchestrator.llm_runner.client.responses.create.assert_called_once_with(model="gpt-5.4", tools=self.app.ticket_orchestrator.tool_registry.get_schemas(self.allowed_tools), input='[system]\nRetrieve ticket DEMO-999 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
         self.app.ticket_orchestrator.llm_runner.client.responses.parse.assert_not_called()
@@ -404,7 +404,7 @@ class TestAppTicketRunner(unittest.TestCase):
 
         self.assertEqual(response["status"], "error")
         self.assertIsNotNone(response["error"])
-        self.assertEqual(response["error"]["message"], "No ticket founded")
+        self.assertEqual(response["error"]["message"], "Invalid parameters sent to tool: get_ticket")
 
         self.app.ticket_orchestrator.llm_runner.client.responses.parse.assert_not_called()
         self.app.ticket_orchestrator.tool_registry.definitions["get_ticket"].function.assert_not_called()

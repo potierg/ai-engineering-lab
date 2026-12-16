@@ -30,7 +30,7 @@ class ToolDefinition(BaseModel):
     name: str
     definition: dict[str, Any]
     function: Callable[..., Any]
-    args_type: Any
+    args_type: type[BaseModel]
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -48,10 +48,7 @@ class ToolsRegistry:
         if json_schema['name'] != tool.name:
             raise ToolFormat("The tool name doesn't match the name in the definition")
 
-        try:
-            tool.definition['parameters'] = tool.args_type.model_json_schema()
-        except:
-            raise ToolFormat("The tool args_type is invalid, pydantic model expected")
+        tool.definition['parameters'] = tool.args_type.model_json_schema()
 
         self.definitions[tool.name] = tool
         return True

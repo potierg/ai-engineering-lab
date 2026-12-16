@@ -27,6 +27,7 @@ class TestToolRegistry(unittest.TestCase):
         tool_registry.register(TicketTools().get_ticket_definition())
 
         save_def = tool_registry.definitions
+        save_tool = tool_registry.definitions['get_ticket']
 
         def test():
             pass
@@ -36,11 +37,12 @@ class TestToolRegistry(unittest.TestCase):
                 name="get_ticket",
                 definition={"name": "get_ticket"},
                 function=test,
-                args_type=object,
+                args_type=GetTicketArguments,
             ))
 
         self.assertEqual(len(tool_registry.definitions), 1)
         self.assertIs(save_def, tool_registry.definitions)
+        self.assertIs(save_tool, tool_registry.definitions['get_ticket'])
 
         pass
 
@@ -148,6 +150,17 @@ class TestToolRegistry(unittest.TestCase):
         self.assertEqual(ticket, BUILDS["BUILD-42"])
 
         tool_registry.definitions['get_build_status'].function.assert_called_once_with(GetBuildStatusArguments(build_id="BUILD-42"))
+
+    def test_second_tool_arguments_invalid(self):
+        tool_registry: ToolsRegistry = ToolsRegistry()
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        tool_registry.definitions['get_build_status'].function = MagicMock(return_value=BUILDS["BUILD-42"])
+
+        with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetBuildStatusArguments"):
+            tool_registry.resolve("get_build_status", {"build_id": 42})
+
+        tool_registry.definitions['get_build_status'].function.assert_not_called()
 
     def test_handler_exception_is_execution_error(self):
         tool_registry: ToolsRegistry = ToolsRegistry()

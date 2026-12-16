@@ -4,7 +4,7 @@ from time import perf_counter
 from src.llm_client import LLMClientGenerateParameter
 from src.llm_runner import LLMRunner
 from src.models import AppRunnerResult, ContextItem, ContextRole, TicketAnalysis
-from src.tools.tools_registry import ToolEntity, ToolsRegistry, InvalidTool
+from src.tools.tools_registry import InvalidToolArguments, ToolEntity, ToolExecutionError, ToolsRegistry, InvalidTool
 
 class TicketOrchestrator:
     llm_runner: LLMRunner
@@ -85,14 +85,26 @@ class TicketOrchestrator:
                 ticket_to_send+=1
 
             except TypeError as e:
-                sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name)
+                sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
                 self.print_results()
                 return 1
 
             except InvalidTool as e:
-                sys.stderr.write("Request uregistered tool: " + tool_function.name)
+                sys.stderr.write("Request uregistered tool: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("Request uregistered tool: " + tool_function.name, "InvalidTool")
+                self.print_results()
+                return 1
+
+            except InvalidToolArguments as e:
+                sys.stderr.write("Invalid parameters sent to tool: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("Invalid parameters sent to tool: " + tool_function.name, "InvalidToolArguments")
+                self.print_results()
+                return 1
+
+            except ToolExecutionError as e:
+                sys.stderr.write("An error happend in: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("An error happend in: " + tool_function.name, "ToolExecutionError")
                 self.print_results()
                 return 1
 
