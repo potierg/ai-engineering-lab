@@ -32,7 +32,7 @@ class ToolDefinition(BaseModel):
     function: Callable[..., Any]
     args_type: type[BaseModel]
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
 class ToolsRegistry:
     definitions: dict[str, ToolDefinition] = dict([])

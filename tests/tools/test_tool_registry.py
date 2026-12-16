@@ -87,9 +87,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_valid_arguments_execute_handler(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(return_value=TICKETS["DEMO-142"])
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS["DEMO-142"])
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         ticket = tool_registry.resolve("get_ticket", {"ticket_id": "DEMO-142"})
         self.assertEqual(ticket, TICKETS["DEMO-142"])
@@ -98,9 +98,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_invalid_argument_type_refused(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(return_value=TICKETS["DEMO-142"])
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS["DEMO-142"])
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetTicketArguments"):
             tool_registry.resolve("get_ticket", {"ticket_id": 142})
@@ -109,9 +109,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_missing_required_argument_refused(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(return_value=TICKETS["DEMO-142"])
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS["DEMO-142"])
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetTicketArguments"):
            tool_registry.resolve("get_ticket", {})
@@ -120,9 +120,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_extra_argument_refused(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(return_value=TICKETS["DEMO-142"])
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS["DEMO-142"])
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetTicketArguments"):
             tool_registry.resolve("get_ticket", {"ticket_id": "DEMO-142", "build_id": "test"})
@@ -131,9 +131,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_empty_argument_refused(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(return_value=TICKETS["DEMO-142"])
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS["DEMO-142"])
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetTicketArguments"):
             tool_registry.resolve("get_ticket", {"ticket_id": ""})
@@ -142,9 +142,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_second_tool_arguments_validated(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(BuildTools().get_build_status_definition())
-
-        tool_registry.definitions['get_build_status'].function = MagicMock(return_value=BUILDS["BUILD-42"])
+        build_tool = BuildTools()
+        build_tool.get_build_status = MagicMock(return_value=BUILDS["BUILD-42"])
+        tool_registry.register(build_tool.get_build_status_definition())
 
         ticket = tool_registry.resolve("get_build_status", {"build_id": "BUILD-42"})
         self.assertEqual(ticket, BUILDS["BUILD-42"])
@@ -153,9 +153,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_second_tool_arguments_invalid(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(BuildTools().get_build_status_definition())
-
-        tool_registry.definitions['get_build_status'].function = MagicMock(return_value=BUILDS["BUILD-42"])
+        build_tool = BuildTools()
+        build_tool.get_build_status = MagicMock(return_value=BUILDS["BUILD-42"])
+        tool_registry.register(build_tool.get_build_status_definition())
 
         with self.assertRaisesRegex(InvalidToolArguments, "1 validation error for GetBuildStatusArguments"):
             tool_registry.resolve("get_build_status", {"build_id": 42})
@@ -164,11 +164,9 @@ class TestToolRegistry(unittest.TestCase):
 
     def test_handler_exception_is_execution_error(self):
         tool_registry: ToolsRegistry = ToolsRegistry()
-        tool_registry.register(TicketTools().get_ticket_definition())
-
-        print(tool_registry.definitions['get_ticket'].definition)
-
-        tool_registry.definitions['get_ticket'].function = MagicMock(side_effect=Exception("Internal Error"))
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(side_effect=Exception("Internal Error"))
+        tool_registry.register(ticket_tool.get_ticket_definition())
 
         with self.assertRaisesRegex(ToolExecutionError, "Internal Error"):
             tool_registry.resolve("get_ticket", {"ticket_id": "DEMO-142"})

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 from src.llm_runner import LLMRunner
 from src.main import App
 from src.models import ModelConfig, TicketAnalysis
+from src.tools.ticket_tools import TicketTools
 
 class TestAppTicketRunner(unittest.TestCase):
     model = "gpt-5.4"
@@ -393,7 +394,10 @@ class TestAppTicketRunner(unittest.TestCase):
 
         self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock()
 
-        self.app.ticket_orchestrator.tool_registry.definitions["get_ticket"].function = MagicMock()
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock()
+        self.app.ticket_orchestrator.tool_registry.definitions.pop("get_ticket")
+        self.app.ticket_orchestrator.tool_registry.register(ticket_tool.get_ticket_definition())
 
         output = io.StringIO()
         with redirect_stdout(output):
