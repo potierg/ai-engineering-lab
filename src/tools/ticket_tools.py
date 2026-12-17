@@ -17,6 +17,7 @@ class TicketStatus(str, Enum):
 @dataclass
 class Ticket(ToolEntity):
     id: str
+    build_id: str | None
     title: str
     description: str | list
     priority: TicketPriority
@@ -25,8 +26,8 @@ class Ticket(ToolEntity):
 
 
 TICKETS: dict[str, Ticket] = {
-    "DEMO-142": Ticket("DEMO-142", "Submit button remains disabled", ("The submit button remains disabled", "after correcting an invalid email."), TicketPriority.HIGH, TicketStatus.OPEN, "contact-form"),
-    "DEMO-143": Ticket("DEMO-143", "Incorrect dashboard label", "A dashboard label contains a typo.", TicketPriority.LOW, TicketStatus.OPEN, "dashboard"),
+    "DEMO-142": Ticket("DEMO-142", "BUILD-42", "Submit button remains disabled", ("The submit button remains disabled", "after correcting an invalid email."), TicketPriority.HIGH, TicketStatus.OPEN, "contact-form"),
+    "DEMO-143": Ticket("DEMO-143", None, "Incorrect dashboard label", "A dashboard label contains a typo.", TicketPriority.LOW, TicketStatus.OPEN, "dashboard"),
 }
 
 class TicketNotFound(Exception):

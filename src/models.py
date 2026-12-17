@@ -4,9 +4,9 @@ from decimal import Decimal
 from enum import Enum
 import json
 import logging
-from typing import Annotated, Any, Callable
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,22 @@ class ToolFunction:
     call_id: str
     parameters: object
 
+@dataclass
+class ModelConfig:
+    name: str
+    context_window: int
+    max_output_tokens: int
+    input_price_per_million: Decimal
+    output_price_per_million: Decimal
+
+    def __init__(self, name: str, context_window: int, max_output_tokens: int, input_price_per_million: Decimal, output_price_per_million: Decimal):
+        self.name = name
+        self.context_window = context_window
+        self.max_output_tokens = max_output_tokens
+        self.input_price_per_million = input_price_per_million
+        self.output_price_per_million = output_price_per_million
+        pass
+
 class ContextRole(Enum):
     SYSTEM = "system"
     USER = "user"
@@ -29,6 +45,16 @@ class ContextRole(Enum):
     TOOL_RESULT = "tool_result"
     SOURCE_CODE = "source_code"
     INPUT = "input"
+
+class StopReason(str, Enum):
+    SUCCESS = "success"
+    MAX_LLM_CALLS = "max_llm_calls"
+    MAX_TOOL_EXECUTIONS = "max_tool_execution"
+    BUDGET_EXCEEDED = "budget_exceeded"
+    UNAUTHORIZED_TOOL = "unauthorized_tool"
+    INVALID_TOOL_ARGUMENTS = "invalid_tool_arguments"
+    TOOL_EXECUTION_ERROR = "tool_execution_error"
+    INCOMPLETE_RESPONSE = "incomplete_response"
 
 @dataclass
 class ContextBuildMetrics:
@@ -87,6 +113,18 @@ class LLMResultUsage:
         pass
 
 @dataclass
+class LLMResultCostUsage:
+    input_token_cost: Decimal = Decimal("0")
+    output_token_cost: Decimal = Decimal("0")
+    total_token_cost: Decimal = Decimal("0")
+
+    def __init__(self, input_cost: Decimal, output_cost: Decimal):
+        self.input_token_cost = input_cost
+        self.output_token_cost = output_cost
+        self.total_token_cost = self.input_token_cost + self.output_token_cost
+        pass
+
+@dataclass
 class LLMResultError:
     code: int | None = None
     message: str | None = None
@@ -102,10 +140,13 @@ class LLMResultError:
 class LLMResult:
     id: str = ""
     model: str = ""
+
     response: str | None = None
     structured_object: Any = None
-    tools_call: list[ToolFunction] | None = None
+    tools_call: list[ToolFunction] = field(default_factory=list)
+
     usage: LLMResultUsage | None = None
+    cost_usage: LLMResultCostUsage | None = None
     duration_ms: float = 0
 
     status: str | None = None
@@ -117,10 +158,26 @@ class LLMResult:
     def set_metrics(self, metrics: ContextBuildMetrics):
         self.metrics = metrics
 
+    def set_token_cost(self, model_config: ModelConfig):
+        if (self.usage == None):
+            self.cost_usage = LLMResultCostUsage(Decimal("0"), Decimal("0"))
+            return
+
+        cost_input_token: Decimal = (model_config.input_price_per_million / 1000000) * self.usage.input_token
+        cost_output_token: Decimal = (model_config.output_price_per_million / 1000000) * self.usage.output_token
+
+        self.cost_usage = LLMResultCostUsage(cost_input_token, cost_output_token)
+
+
+    # unique for create & parse
     def set_result(self, openai_response):
         if hasattr(openai_response, 'id'):
             self.id = openai_response.id
         self.model = openai_response.model
+
+        self.response = None
+        self.structured_object = None
+        self.tools_call = []
 
         if (openai_response.usage != None):
             self.usage = LLMResultUsage(openai_response)
@@ -128,62 +185,25 @@ class LLMResult:
         if (hasattr(openai_response, 'output_text')):
             self.response = openai_response.output_text
 
-        self.handle_common_response_status(openai_response)
-
-        return
-
-    def set_tools_result(self, openai_response):
-        if hasattr(openai_response, 'id'):
-            self.id = openai_response.id
-        self.model = openai_response.model
-        self.tools_call = list([])
-
-        if (openai_response.usage != None):
-            self.usage = LLMResultUsage(openai_response)
-
-        if hasattr(openai_response, 'output'):
-            for item in openai_response.output:
-                if item.type == "function_call":
-                    self.tools_call.append(ToolFunction(item.name, item.call_id, json.loads(item.arguments)))
-            self.handle_common_response_status(openai_response)
-
-        if (openai_response.status == "incomplete"):
-            self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
-
-        pass
-
-    def set_structured_result(self, openai_response):
-        if hasattr(openai_response, 'id'):
-            self.id = openai_response.id
-        self.model = openai_response.model
-
-        if (openai_response.usage != None):
-            self.usage = LLMResultUsage(openai_response)
-
-        if hasattr(openai_response, 'output'):
+        if hasattr(openai_response, 'output') and openai_response.output != None:
             for output in openai_response.output:
-                if output.type != "message":
-                    continue
+                if output.type == "function_call":
+                    self.tools_call.append(ToolFunction(output.name, output.call_id, json.loads(output.arguments)))
 
-                for item in output.content:
-                    if item.type == "refusal":
-                        # If the model refuses to respond, you will get a refusal message
-                        self.set_provider_error(200, "OpenAi refuse to process the request (type: refusal)", openai_response)
-                        self.error.cause = item.refusal
-                        return
+                if output.type == "message":
+                    for output in output.content:
+                        if output.type == "refusal":
+                            # If the model refuses to respond, you will get a refusal message
+                            self.set_provider_error(200, "OpenAi refuse to process the request (type: refusal)", openai_response)
+                            self.error.cause = output.refusal
+                            return
 
         if hasattr(openai_response, 'output_parsed') and openai_response.output_parsed != None:
             self.structured_object = openai_response.output_parsed
-            self.handle_common_response_status(openai_response)
-        else:
-            self.set_provider_error(200, "OpenAi return null structured object", openai_response)
 
         if (openai_response.status == "incomplete"):
             self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
 
-        pass
-
-    def handle_common_response_status(self, openai_response):
         if (openai_response.status == "failed" or openai_response.status == "cancelled"):
             self.set_provider_error(200, "OpenAi fail to process the request", openai_response)
             return
@@ -193,8 +213,7 @@ class LLMResult:
             self.error = None
             return
 
-        if (openai_response.status == "incomplete"):
-            self.set_provider_error(200, "OpenAi return an incomplete response", openai_response)
+        return
 
     def set_duration_ms(self, duration_ms: float):
         self.duration_ms = duration_ms
@@ -221,16 +240,14 @@ class LLMResult:
             self.set_error(code, message, openai_response.output_text)
         else:
             self.set_error(code, message, "Unknown")
-            
-
         return
 
-    def print_response(self):
-        if (self.status == "transportFailure"):
-            print(json.dumps(dataclasses.asdict(self.error), indent=4, default=_json_default))
-            pass
+    # def print_response(self):
+    #     if (self.status == "transportFailure"):
+    #         print(json.dumps(dataclasses.asdict(self.error), indent=4, default=_json_default))
+    #         pass
 
-        print(json.dumps(dataclasses.asdict(self), indent=4, default=_json_default))
+    #     print(json.dumps(dataclasses.asdict(self), indent=4, default=_json_default))
 
     def to_json(self):
         return json.dumps(dataclasses.asdict(self), ensure_ascii=False, default=_json_default)
@@ -258,28 +275,73 @@ class ExecutionMetrics:
         pass
 
 @dataclass
+class AgentOutput:
+    llm_calls: int
+    tool_executions: int
+    stop_reason: StopReason
+
+@dataclass
+class OutputContract:
+    agent: AgentOutput
+    usage: LLMResultUsage
+    execution_metrics: ExecutionMetrics
+    model: str
+    response: str | None
+    structured_object: dict[str, Any]
+    tools_call: list[Any]
+    duration_ms: int
+    status: str
+    error: LLMResultError | None
+    metrics: ContextBuildMetrics | None = None
+
+class ToolCall:
+    id: str
+    name: str
+    parameters: Any
+    result: Any
+    duration_ms: int = 0
+
+    def __init__(self, name, parameters, ):
+        json_parameters = json.dumps(parameters, sort_keys=True)
+        self.id = name + "|" + json_parameters
+        self.name = name
+        self.parameters = parameters
+
+    def set_results(self, result, duration_ms):
+        self.result = result
+        self.duration_ms = duration_ms
+
+@dataclass
 class AppRunnerResult:
     usage: LLMResultUsage
     execution_metrics: ExecutionMetrics
+    llm_results: list[LLMResult]
+    tool_calls: dict[str, ToolCall]
+
     model: str = ""
-    response: str | None = None
-    structured_object: Any = None
-    tools_call: list[ToolFunction] | None = None
     duration_ms: int = 0
     status: str | None = None
     error: LLMResultError | None = None
     metrics: ContextBuildMetrics | None = None
 
+    stop_reason: StopReason = StopReason.SUCCESS
+
     def __init__(self):
         self.usage = LLMResultUsage()
         self.execution_metrics = ExecutionMetrics()
         self.metrics = ContextBuildMetrics(0, 0, 0)
+        self.llm_results = []
+        self.tool_calls = dict([])
 
-    def add_llm_result(self, llm_result: LLMResult):
+    def last_llm_result(self) -> LLMResult:
+        if (len(self.llm_results) <= 0):
+            raise Exception("No Results")
+
+        return self.llm_results[len(self.llm_results) - 1]
+
+    def push_llm_result(self, llm_result: LLMResult):
         self.model = llm_result.model
-        self.response = llm_result.response
-        self.structured_object = llm_result.structured_object
-        self.tools_call = llm_result.tools_call
+        self.llm_results.append(llm_result)
         self.status = llm_result.status
         self.error = llm_result.error
 
@@ -296,6 +358,28 @@ class AppRunnerResult:
 
         self.execution_metrics.append_metrics(1 if llm_result.llm_api_called else 0, 0, llm_result.duration_ms, 0)
 
+    def agent_stop(self, reason: StopReason):
+        self.stop_reason = reason
+
+        if (reason == StopReason.MAX_LLM_CALLS):
+            self.mark_error(
+                "Maximum llm calls exceeded",
+                "MaxLLMCallExceeded"
+            )
+
+        if (reason == StopReason.MAX_TOOL_EXECUTIONS):
+            self.mark_error(
+                "Maximum tool executions exceeded",
+                "MaxToolExecutionsExceeded"
+            )
+
+        if (reason == StopReason.BUDGET_EXCEEDED):
+            self.mark_error(
+                "Maximum cost exceeded",
+                "BudgetExceeded"
+            )
+
+
     def mark_error(self, message, cause):
         self.status = "error"
         self.error = LLMResultError(200, message, cause)
@@ -303,27 +387,41 @@ class AppRunnerResult:
     def set_duration_ms(self, duration_ms):
         self.duration_ms = duration_ms
 
-    def add_tool_call(self, duration_ms: int):
-        self.execution_metrics.append_metrics(0, 1, 0, duration_ms)
+    def add_tool_call(self, tool_call: ToolCall):
+        self.execution_metrics.append_metrics(0, 1, 0, tool_call.duration_ms)
+        self.tool_calls[tool_call.id] = tool_call
 
+    def get_count_tools_to_call(self) -> int:
+        return len(self.get_tools_to_call())
+
+    def get_tools_to_call(self) -> int:
+        return self.last_llm_result().tools_call
+
+    def get_structured_object(self) -> Any:
+        return self.last_llm_result().structured_object
+
+    def get_text_response(self) -> str:
+        return self.last_llm_result().response
+
+    def get_tool_call_by_id(self, tool_call_id) -> ToolCall | None:
+        return self.tool_calls.get(tool_call_id)
+
+    # Recreate output Contract
     def to_json(self, indent=False):
-        return json.dumps(dataclasses.asdict(self), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
-
-@dataclass
-class ModelConfig:
-    name: str
-    context_window: int
-    max_output_tokens: int
-    input_price_per_million: Decimal
-    output_price_per_million: Decimal
-
-    def __init__(self, name: str, context_window: int, max_output_tokens: int, input_price_per_million: Decimal, output_price_per_million: Decimal):
-        self.name = name
-        self.context_window = context_window
-        self.max_output_tokens = max_output_tokens
-        self.input_price_per_million = input_price_per_million
-        self.output_price_per_million = output_price_per_million
-        pass
+        output_contract: OutputContract = OutputContract(
+            AgentOutput(self.execution_metrics.llm_calls, self.execution_metrics.tool_calls, self.stop_reason),
+            self.usage,
+            self.execution_metrics,
+            self.last_llm_result().model,
+            self.last_llm_result().response,
+            self.last_llm_result().structured_object,
+            self.last_llm_result().tools_call,
+            self.duration_ms,
+            self.status,
+            self.error,
+            self.metrics
+        )
+        return json.dumps(dataclasses.asdict(output_contract), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
 
 class Category(str, Enum):
     bug = "bug"

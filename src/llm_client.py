@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import os
 import logging
 import sys
+import traceback
 from typing import Any
 import openai
 from time import perf_counter
@@ -42,11 +43,11 @@ class LLMClient:
         result = LLMResult()
         try:
             if parameters == None or (parameters.tools_list == None and parameters.structured_type == None):
-                result = self.generate_text(prompt, parameters, limit_output_token)
+                result = self._generate_text(prompt, parameters, limit_output_token)
             elif parameters != None and parameters.tools_list != None:
-                result = self.generate_tools_call(prompt, parameters, limit_output_token)
+                result = self._generate_parse(prompt, parameters, limit_output_token)
             elif parameters != None and parameters.structured_type != None:
-                result = self.generate_structured(prompt, parameters, limit_output_token)
+                result = self._generate_parse(prompt, parameters, limit_output_token)
         except openai.APITimeoutError as e:
             result.set_transport_error(None, "Timeout, the response take to many time.")
         except openai.AuthenticationError as e:
@@ -66,6 +67,7 @@ class LLMClient:
         except openai.APIConnectionError as e:
             result.set_transport_error(None, "The server could not be reached.")
         except Exception as e:
+            traceback.print_exc(file=sys.stderr)
             result.set_transport_error(None, "An error happened: " + (str(e) or repr(e)))
 
         finally:
@@ -74,7 +76,7 @@ class LLMClient:
 
         return result
 
-    def generate_text(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult: 
+    def _generate_text(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult: 
         query = {
             "model": self.model,
             "input": prompt,
@@ -89,44 +91,34 @@ class LLMClient:
         result.set_result(openai_response)
         return result
 
-    def generate_tools_call(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult: 
+    def _generate_parse(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult: 
         query = {
             "model": self.model,
-            "tools": parameters.tools_list,
             "input": prompt,
             "max_output_tokens": limit_output_token,
             "parallel_tool_calls": parameters.parallel_tool_calls
         }
 
-        if (parameters and parameters.last_response_id != None):
-            query['previous_response_id'] = parameters.last_response_id
+        if (parameters):
+            if (parameters.structured_type):
+                query["text_format"] = parameters.structured_type
 
-        if (parameters and parameters.tool_choice != None):
-            query['tool_choice'] = parameters.tool_choice
+            if (parameters.last_response_id != None):
+                query['previous_response_id'] = parameters.last_response_id
 
-        openai_response = self.llmClient.responses.create(**query)
-        result = LLMResult()
-        result.set_tools_result(openai_response)
-        return result
+            if (parameters.tools_list != None):
+                query['tools'] = parameters.tools_list
 
-    def generate_structured(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult:
-        query = {
-            "model": self.model,
-            "input": prompt,
-            "max_output_tokens": limit_output_token,
-            "text_format": parameters.structured_type
-        }
+            if (parameters.tool_choice != None):
+                query['tool_choice'] = parameters.tool_choice
 
-        if (parameters and parameters.inputs != None):
-            query['input'] = [
-                *parameters.inputs,
-                {"role": "user", "content": prompt},
-            ]
-
-        if (parameters and parameters.last_response_id != None):
-            query['previous_response_id'] = parameters.last_response_id
+            if (parameters.inputs != None):
+                query['input'] = [
+                    *parameters.inputs,
+                    {"role": "user", "content": prompt},
+                ]
 
         openai_response = self.llmClient.responses.parse(**query)
         result = LLMResult()
-        result.set_structured_result(openai_response)
+        result.set_result(openai_response)
         return result

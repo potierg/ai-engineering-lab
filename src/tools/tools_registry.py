@@ -73,13 +73,18 @@ class ToolsRegistry:
             return True
         return False
 
-    def resolve(self, name: str, parameters: Any):
-        definition = self.get(name)
-
+    def validate_parameters(self, name: str, parameters: Any) -> BaseModel:
         try:
-            args = definition.args_type.model_validate(parameters)
+            definition = self.get(name)
+            args =  definition.args_type.model_validate(parameters)
+            return args
         except ValidationError as e:
             raise InvalidToolArguments(str(e)) from e
+
+
+    def resolve(self, name: str, parameters: Any):
+        definition = self.get(name)
+        args = self.validate_parameters(name, parameters)
 
         try:
             return definition.function(args)

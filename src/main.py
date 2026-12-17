@@ -13,7 +13,7 @@ from src.llm_client import LLMClientGenerateParameter
 from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig
 from src.llm_runner import LLMRunner
 
-from src.ticket_orchestrator import TicketOrchestrator
+from src.ticket_orchestrator import AgentConfig, TicketOrchestrator
 from src.tools.build_tools import BuildTools
 from src.tools.ticket_tools import TicketTools
 from src.tools.tools_registry import ToolsRegistry
@@ -48,16 +48,19 @@ class App:
     def end(self):
         end = perf_counter()
         self.results.set_duration_ms((end - self.startTime) * 1000)
+        self.print_results()
         pass
 
     def execute_prompt(self, prompt: str) -> int :
         self.start()
         result = self.runner.execute_prompt(prompt)
-        self.results.add_llm_result(self.runner.get_results())
+        self.results.push_llm_result(self.runner.get_results())
 
         self.end()
-        self.print_results()
         return result
+
+    def run_loop_analysis(self, ticket_id: str) -> int:
+        return self.ticket_orchestrator.run_loop_analysis(ticket_id, ["get_ticket", "get_build_status"], AgentConfig(5, 3))
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
         return self.ticket_orchestrator.execute_ticket_analysis(context_items)
@@ -74,10 +77,9 @@ class App:
     def execute_code_review(self, context_items: tuple[ContextItem]) -> int :
         self.start()
         result = self.runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=CodeReviewResult))
-        self.results.add_llm_result(self.runner.get_results())
+        self.results.push_llm_result(self.runner.get_results())
 
         self.end()
-        self.print_results()
         return result
 
     def print_results(self):
@@ -127,6 +129,12 @@ if __name__ == "__main__":
             ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
             ContextItem("request", ContextRole.USER, "Aucune modification de code n'est demandée. Analyse uniquement le ticket.", 100, True)
         ]))
+        sys.exit(result)
+        pass
+
+    if (scenario == "agent_ticket_analysis_by_id" and len(sys.argv) > 2):
+        ticket_id = sys.argv[2]
+        result = app.run_loop_analysis(ticket_id)
         sys.exit(result)
         pass
 

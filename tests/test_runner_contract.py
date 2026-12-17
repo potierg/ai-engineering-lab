@@ -48,10 +48,10 @@ class TestRunnerContract(unittest.TestCase):
                 Decimal("0.10"),
                 24000)
             )
-        app.runner.client.responses.create = MagicMock(return_value=MagicMock(
+        app.runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test",
-            usage=MagicMock(
+            usage=SimpleNamespace(
                 input_tokens=0,
                 output_tokens=0,
             ),
@@ -228,9 +228,9 @@ class TestRunnerContract(unittest.TestCase):
                 Decimal("0.10"),
                 24000)
             )
-        app.runner.client.responses.create = MagicMock(return_value=MagicMock(
+        app.runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
             model="test",
-            usage=MagicMock(
+            usage=SimpleNamespace(
                 input_tokens=0,
                 output_tokens=0,
             ),
@@ -270,39 +270,40 @@ class TestRunnerContract(unittest.TestCase):
                 Decimal("0.10"),
                 24000)
             )
-        app.runner.client.responses.create = MagicMock(return_value=SimpleNamespace(
-            id="resp_00001",
-            model="test-model",
-            status="completed",
-            incomplete_details=None,
-            output=[
-                SimpleNamespace(
-                    type= "function_call",
-                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
-                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
-                    name= "get_ticket",
-                    arguments="{\"ticket_id\":\"DEMO-142\"}",
-                    status="completed"
-                )
-            ],
-            usage=SimpleNamespace(
-                input_tokens=400,
-                output_tokens=182,
-            )
-        ))
-
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        app.runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
-            id="resp_00002",
-            model="test-model",
-            status="completed",
-            incomplete_details=None,
-            output_parsed=ticket,
-            usage=SimpleNamespace(
-                input_tokens=400,
-                output_tokens=182,
+        app.runner.client.responses.parse = MagicMock(side_effect=[
+            SimpleNamespace(
+                id="resp_00001",
+                model="test-model",
+                status="completed",
+                incomplete_details=None,
+                output=[
+                    SimpleNamespace(
+                        type= "function_call",
+                        id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                        call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                        name= "get_ticket",
+                        arguments="{\"ticket_id\":\"DEMO-142\"}",
+                        status="completed"
+                    )
+                ],
+                usage=SimpleNamespace(
+                    input_tokens=400,
+                    output_tokens=182,
+                )
+            ),
+            SimpleNamespace(
+                id="resp_00002",
+                model="test-model",
+                status="completed",
+                incomplete_details=None,
+                output_parsed=ticket,
+                usage=SimpleNamespace(
+                    input_tokens=400,
+                    output_tokens=182,
+                )
             )
-        ))
+        ])
 
         output = io.StringIO()
         with redirect_stdout(output):

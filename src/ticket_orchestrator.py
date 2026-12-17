@@ -1,10 +1,18 @@
+from dataclasses import dataclass
+from decimal import Decimal
 import sys
 from time import perf_counter
+from typing import Any
 
 from src.llm_client import LLMClientGenerateParameter
 from src.llm_runner import LLMRunner
-from src.models import AppRunnerResult, ContextItem, ContextRole, TicketAnalysis
+from src.models import AppRunnerResult, ContextItem, ContextRole, StopReason, TicketAnalysis, ToolCall
 from src.tools.tools_registry import InvalidToolArguments, ToolEntity, ToolExecutionError, ToolsRegistry, InvalidTool
+
+@dataclass
+class AgentConfig:
+    max_llm_calls: int
+    max_tool_executions: 3
 
 class TicketOrchestrator:
     llm_runner: LLMRunner
@@ -12,10 +20,12 @@ class TicketOrchestrator:
     allowed_tools = ["get_ticket"]
     results: AppRunnerResult
     startTime: float = 0
+    limit_cost_agent: Decimal = Decimal('0')
 
-    def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry):
+    def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry, limit_cost_agent: Decimal = Decimal('0.5')):
          self.llm_runner = llm_runner
          self.tool_registry = tool_registry
+         self.limit_cost_agent = limit_cost_agent
          pass
 
     def start(self):
@@ -26,16 +36,148 @@ class TicketOrchestrator:
     def end(self):
         end = perf_counter()
         self.results.set_duration_ms((end - self.startTime) * 1000)
+        self.print_results()
         pass
+
+    def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig) -> int:
+        self.start()
+
+        remain_llm_call = agent_config.max_llm_calls
+        remain_tool_call = agent_config.max_tool_executions
+        remain_token_money = self.limit_cost_agent
+
+        context_items = tuple([
+            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
+            "priority, current status and affected component." \
+            "Use the available tool to retrieve the ticket.", 100, True)
+        ])
+        
+        if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), parallel_tool_calls=False), False, context_items, None)):
+            return 1
+
+        remain_llm_call -= 1
+        remain_token_money -= self.results.last_llm_result().cost_usage.total_token_cost
+
+        # AGENT LOOP
+        while (True):
+            tools_output = []
+
+            if (self.results.get_structured_object() != None):
+                break
+
+            if (self.results.get_count_tools_to_call() > 0):
+                if (remain_tool_call <= 0):
+                    self.results.agent_stop(StopReason.MAX_TOOL_EXECUTIONS)
+                    break
+
+                tools_output = self._run_tools(self.results.get_tools_to_call(), allowed_tools)
+                if (tools_output == None):
+                    break
+
+                remain_tool_call -= 1
+
+            if (remain_llm_call <= 0):
+                self.results.agent_stop(StopReason.MAX_LLM_CALLS)
+                break
+
+            if (remain_token_money <= Decimal("0")):
+                self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
+                break
+
+            if (0 != self._run_llm(LLMClientGenerateParameter(last_response_id=self.llm_runner.get_results().id, structured_type=TicketAnalysis), True, None, tools_output)):
+                return 1
+
+            remain_llm_call -= 1
+            remain_token_money -= self.results.last_llm_result().cost_usage.total_token_cost
+
+        self.end()
+        return 0 if self.results.error == None else 1
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
         self.start()
         result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=TicketAnalysis))
-        self.results.add_llm_result(self.llm_runner.get_results())
+        self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
-        self.print_results()
         return result
+
+    def _run_llm(self, params: LLMClientGenerateParameter, inputs: bool = False, context_items = None, tools_output: None | list[Any] = []) :
+        if (inputs == False):
+            result = self.llm_runner.execute_context(context_items, params)
+            self.results.push_llm_result(self.llm_runner.get_results())
+        else:
+            result = self.llm_runner.execute_inputs("Répond à l'instruction suivante:", tools_output, params)
+            self.results.push_llm_result(self.llm_runner.get_results())
+
+        if self.results.last_llm_result().status != "success":
+            self.results.agent_stop(StopReason.INCOMPLETE_RESPONSE)
+
+        if result != 0:
+            self.end()
+
+        return result
+
+    def _run_tools(self, tools_to_call, allowed_tools: list[str] = []) -> list[Any] | None :
+        tool_outputs = []
+
+        for tool_function in tools_to_call:
+            if (tool_function.name not in allowed_tools):
+                sys.stderr.write("Unauthaurized tool requested: " + tool_function.name)
+                self.results.mark_error("Unauthaurized tool requested: " + tool_function.name, "UnautorizedTool")
+                self.results.agent_stop(StopReason.UNAUTHORIZED_TOOL)
+                return None
+
+            try :
+                parameters = self.tool_registry.validate_parameters(tool_function.name, tool_function.parameters).model_dump_json()
+                tool_call = ToolCall(tool_function.name, parameters)
+
+                if self.results.get_tool_call_by_id(tool_call.id) != None:
+                    continue;
+
+                start = perf_counter()
+                data: ToolEntity = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
+                end = perf_counter()
+
+                tool_call.set_results(data, (end - start) * 1000)
+
+                self.results.add_tool_call(tool_call)
+                tool_outputs.append({
+                    "type": "function_call_output",
+                    "call_id": tool_function.call_id,
+                    "output": data.to_json(),
+                })
+
+            except TypeError as e:
+                self.results.agent_stop(StopReason.INVALID_TOOL_ARGUMENTS)
+                sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
+                return None
+
+            except InvalidTool as e:
+                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                sys.stderr.write("Request uregistered tool: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("Request uregistered tool: " + tool_function.name, "InvalidTool")
+                return None
+
+            except InvalidToolArguments as e:
+                self.results.agent_stop(StopReason.INVALID_TOOL_ARGUMENTS)
+                sys.stderr.write("Invalid parameters sent to tool: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("Invalid parameters sent to tool: " + tool_function.name, "InvalidToolArguments")
+                return None
+
+            except ToolExecutionError as e:
+                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                sys.stderr.write("An error happend in: " + tool_function.name + " -> (" + str(e) + ")")
+                self.results.mark_error("An error happend in: " + tool_function.name, "ToolExecutionError")
+                return None
+
+            except Exception as e:
+                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                sys.stderr.write(repr(e))
+                self.results.mark_error("Error", repr(e))
+                return None
+
+        return tool_outputs
 
     def execute_ticket_analysis_with_ticket_id(self, ticket_id: str) -> int:
         self.start()
@@ -46,83 +188,36 @@ class TicketOrchestrator:
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
         result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), parallel_tool_calls=False))
-        self.results.add_llm_result(self.llm_runner.get_results())
+        self.results.push_llm_result(self.llm_runner.get_results())
 
         if (result != 0):
-            self.print_results()
+            self.end()
             return result
 
         tools_to_call = self.llm_runner.get_results().tools_call
         tool_outputs = []
 
-        ticket_to_send = 0
-
         if len(tools_to_call) > 1:
             sys.stderr.write("Error: too many call to tools")
             self.results.mark_error("Error: too many call to tools", "ExceedToolCall")
-            self.print_results()
+            self.end()
             return 1
 
-        for tool_function in tools_to_call:
-            if (tool_function.name not in self.allowed_tools):
-                sys.stderr.write("Unauthaurized tool requested: " + tool_function.name)
-                self.results.mark_error("Unauthaurized tool requested: " + tool_function.name, "UnautorizedTool")
-                self.print_results()
-                return 1
+        tool_outputs = self._run_tools(tools_to_call, self.allowed_tools)
 
-            try :
-                start = perf_counter()
-                ticket: ToolEntity = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
-                ticket_json = ticket.to_json()
-                end = perf_counter()
+        if (tool_outputs == None):
+            self.end()
+            return 1
 
-                self.results.add_tool_call((end - start) * 1000)
-                tool_outputs.append({
-                    "type": "function_call_output",
-                    "call_id": tool_function.call_id,
-                    "output": ticket_json,
-                })
-                ticket_to_send+=1
-
-            except TypeError as e:
-                sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name + " -> (" + str(e) + ")")
-                self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
-                self.print_results()
-                return 1
-
-            except InvalidTool as e:
-                sys.stderr.write("Request uregistered tool: " + tool_function.name + " -> (" + str(e) + ")")
-                self.results.mark_error("Request uregistered tool: " + tool_function.name, "InvalidTool")
-                self.print_results()
-                return 1
-
-            except InvalidToolArguments as e:
-                sys.stderr.write("Invalid parameters sent to tool: " + tool_function.name + " -> (" + str(e) + ")")
-                self.results.mark_error("Invalid parameters sent to tool: " + tool_function.name, "InvalidToolArguments")
-                self.print_results()
-                return 1
-
-            except ToolExecutionError as e:
-                sys.stderr.write("An error happend in: " + tool_function.name + " -> (" + str(e) + ")")
-                self.results.mark_error("An error happend in: " + tool_function.name, "ToolExecutionError")
-                self.print_results()
-                return 1
-
-            except Exception as e:
-                sys.stderr.write(repr(e))
-                self.results.mark_error("Error", repr(e))
-                pass
-
-        if ticket_to_send <= 0:
+        if tool_outputs != None and len(tool_outputs) <= 0:
             self.results.mark_error("No ticket founded", "NoTicketToSend")
-            self.print_results()
+            self.end()
             return 1
 
         result = self.llm_runner.execute_inputs("Répond à l'instruction suivante:", tool_outputs, LLMClientGenerateParameter(last_response_id=self.llm_runner.get_results().id, structured_type=TicketAnalysis))
-        self.results.add_llm_result(self.llm_runner.get_results())
+        self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
-        self.print_results()
         return result
 
     def execute_ticket_analysis_with_ticket_id_no_tools_sent(self, ticket_id: str) -> int:
@@ -133,10 +228,9 @@ class TicketOrchestrator:
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
         result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=[]))
-        self.results.add_llm_result(self.llm_runner.get_results())
+        self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
-        self.print_results()
         return result
 
     def execute_ticket_analysis_with_ticket_id_no_tools_used(self, ticket_id: str) -> int:
@@ -147,10 +241,9 @@ class TicketOrchestrator:
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
         result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), tool_choice="none"))
-        self.results.add_llm_result(self.llm_runner.get_results())
+        self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
-        self.print_results()
         return result
 
     def print_results(self):
