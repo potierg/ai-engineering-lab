@@ -9,6 +9,7 @@ from unittest.mock import _Call, MagicMock
 from src.llm_runner import LLMRunner
 from src.main import App
 from src.models import ModelConfig, TicketAnalysis
+from src.ticket_orchestrator import TicketOrchestrator
 from src.tools.build_tools import BuildTools
 from src.tools.ticket_tools import TICKETS, TicketTools
 from src.tools.tools_registry import ToolsRegistry
@@ -28,19 +29,23 @@ def get_input(call: _Call) -> list[dict[str, str]]:
 class TestAppTicketRunner(unittest.TestCase):
     model = "gpt-5.4"
     allowed_tools = ["get_ticket"]
+    ticket_orchestrator: TicketOrchestrator
 
     def setUp(self):
-        self.client = MagicMock()
-        self.app = App(LLMRunner(self.client,
+        client = MagicMock()
+        tool_registry = ToolsRegistry()
+        tool_registry.register(TicketTools().get_ticket_definition())
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        self.ticket_orchestrator = TicketOrchestrator(LLMRunner(client,
             ModelConfig(self.model, 3000, 100, Decimal("2"), Decimal("10")),
             100,
             Decimal("0.10"),
-            24000)
-        )
+            24000), tool_registry)
 
     def test_get_ticket_success(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             SimpleNamespace(
                 id="resp_00001",
                 model="test-model",
@@ -74,11 +79,10 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        self.assertEqual(code, 0)
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
 
         self.assertEqual(
@@ -96,16 +100,15 @@ class TestAppTicketRunner(unittest.TestCase):
             ],
         )
 
-        self.assertEqual(code, 0)
 
-        self.assertIsNone(self.app.ticket_orchestrator.results.error)
-        self.assertEqual(self.app.ticket_orchestrator.results.status, "success")
-        self.assertEqual(self.app.ticket_orchestrator.results.get_structured_object(), ticket)
+        self.assertIsNone(self.ticket_orchestrator.results.error)
+        self.assertEqual(self.ticket_orchestrator.results.status, "success")
+        self.assertEqual(self.ticket_orchestrator.results.get_structured_object(), ticket)
 
         pass
 
     def test_get_ticket_not_found(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test-model",
             status="completed",
@@ -128,21 +131,21 @@ class TestAppTicketRunner(unittest.TestCase):
 
         output = io.StringIO()
         with redirect_stderr(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-999")
+            code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-999")
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "An error happend in: get_ticket -> (Ticket DEMO-999 introuvable)")
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", tools=self.app.ticket_orchestrator.tool_registry.get_schemas(self.allowed_tools), input='[system]\nRetrieve ticket DEMO-999 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
+        self.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", tools=self.ticket_orchestrator.tool_registry.get_schemas(self.allowed_tools), input='[system]\nRetrieve ticket DEMO-999 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
 
-        self.assertIsNotNone(self.app.ticket_orchestrator.results.error)
-        self.assertEqual(self.app.ticket_orchestrator.results.status, "error")
-        self.assertIsNone(self.app.ticket_orchestrator.results.get_structured_object())
+        self.assertIsNotNone(self.ticket_orchestrator.results.error)
+        self.assertEqual(self.ticket_orchestrator.results.status, "error")
+        self.assertIsNone(self.ticket_orchestrator.results.get_structured_object())
 
         pass
 
     def test_tool_call_success(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             SimpleNamespace(
                 id="resp_00001",
                 model="test-model",
@@ -176,11 +179,9 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
 
         self.assertEqual(
@@ -200,12 +201,12 @@ class TestAppTicketRunner(unittest.TestCase):
 
         self.assertEqual(code, 0)
 
-        self.assertIsNone(self.app.ticket_orchestrator.results.error)
-        self.assertEqual(self.app.ticket_orchestrator.results.status, "success")
-        self.assertEqual(self.app.ticket_orchestrator.results.get_structured_object(), ticket)
+        self.assertIsNone(self.ticket_orchestrator.results.error)
+        self.assertEqual(self.ticket_orchestrator.results.status, "success")
+        self.assertEqual(self.ticket_orchestrator.results.get_structured_object(), ticket)
 
     def test_unknown_tool_refused(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test-model",
             status="completed",
@@ -228,21 +229,21 @@ class TestAppTicketRunner(unittest.TestCase):
 
         output = io.StringIO()
         with redirect_stderr(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+            code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Unauthaurized tool requested: get_ticket_by_id")
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", tools=self.app.ticket_orchestrator.tool_registry.get_schemas(self.allowed_tools), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
+        self.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once_with(model="gpt-5.4", tools=self.ticket_orchestrator.tool_registry.get_schemas(self.allowed_tools), input='[system]\nRetrieve ticket DEMO-142 and explain its priority, current status and affected component.Use the available tool to retrieve the ticket.\n', max_output_tokens=100, parallel_tool_calls=False)
 
-        self.assertIsNotNone(self.app.ticket_orchestrator.results.error)
-        self.assertEqual(self.app.ticket_orchestrator.results.error.message, "Unauthaurized tool requested: get_ticket_by_id")
-        self.assertEqual(self.app.ticket_orchestrator.results.status, "error")
-        self.assertIsNone(self.app.ticket_orchestrator.results.get_structured_object())
+        self.assertIsNotNone(self.ticket_orchestrator.results.error)
+        self.assertEqual(self.ticket_orchestrator.results.error.message, "Unauthaurized tool requested: get_ticket_by_id")
+        self.assertEqual(self.ticket_orchestrator.results.status, "error")
+        self.assertIsNone(self.ticket_orchestrator.results.get_structured_object())
         pass
 
     def test_invalid_arguments(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             SimpleNamespace(
                 id="resp_00001",
                 model="test-model",
@@ -276,12 +277,10 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ])
 
-        output = io.StringIO()
-        with redirect_stderr(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
 
         self.assertEqual(
@@ -298,14 +297,14 @@ class TestAppTicketRunner(unittest.TestCase):
             ],
         )
 
-        self.assertEqual(self.app.ticket_orchestrator.results.status, "error")
-        self.assertIsNotNone(self.app.ticket_orchestrator.results.error)
-        self.assertIsNone(self.app.ticket_orchestrator.results.get_structured_object())
+        self.assertEqual(self.ticket_orchestrator.results.status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.error)
+        self.assertIsNone(self.ticket_orchestrator.results.get_structured_object())
         pass
 
     def test_registered_authorized_tool(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             SimpleNamespace(
                 id="resp_00001",
                 model="test-model",
@@ -339,11 +338,11 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ])
 
-        self.app.ticket_orchestrator.allowed_tools = ["get_build_status", "get_ticket"]
+        self.ticket_orchestrator.allowed_tools = ["get_build_status", "get_ticket"]
 
-        code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
 
         self.assertEqual(
@@ -365,7 +364,7 @@ class TestAppTicketRunner(unittest.TestCase):
         pass
 
     def test_registered_but_unauthorized_tool(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test-model",
             status="completed",
@@ -386,19 +385,19 @@ class TestAppTicketRunner(unittest.TestCase):
             )
         ))
 
-        self.app.ticket_orchestrator.tool_registry.definitions["get_build_status"] = MagicMock()
+        self.ticket_orchestrator.tool_registry.definitions["get_build_status"] = MagicMock()
 
         output = io.StringIO()
         with redirect_stderr(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+            code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Unauthaurized tool requested: get_build_status")
 
-        self.app.ticket_orchestrator.tool_registry.definitions['get_build_status'].function.assert_not_called()
+        self.ticket_orchestrator.tool_registry.definitions['get_build_status'].function.assert_not_called()
         pass
 
     def test_multiple_tool_calls_refused(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test-model",
             status="completed",
@@ -434,11 +433,11 @@ class TestAppTicketRunner(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
         output = io.StringIO()
         with redirect_stderr(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+            code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
         self.assertEqual(output.getvalue(), "Error: too many call to tools")
 
@@ -447,7 +446,7 @@ class TestAppTicketRunner(unittest.TestCase):
 
 
     def test_invalid_arguments_stop_workflow(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(return_value=SimpleNamespace(
             id="resp_00001",
             model="test-model",
             status="completed",
@@ -470,20 +469,18 @@ class TestAppTicketRunner(unittest.TestCase):
 
         ticket_tool = TicketTools()
         ticket_tool.get_ticket = MagicMock()
-        self.app.ticket_orchestrator.tool_registry.definitions.pop("get_ticket")
-        self.app.ticket_orchestrator.tool_registry.register(ticket_tool.get_ticket_definition())
+        self.ticket_orchestrator.tool_registry.definitions.pop("get_ticket")
+        self.ticket_orchestrator.tool_registry.register(ticket_tool.get_ticket_definition())
         
         output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.execute_ticket_analysis_with_ticket_id("DEMO-142")
+        with redirect_stderr(output):
+            code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id("DEMO-142")
         self.assertEqual(code, 1)
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.get_results().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.get_results().error)
+        self.assertEqual(self.ticket_orchestrator.get_results().error.message, "Invalid parameters sent to tool: get_ticket")
 
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
-        self.assertEqual(response["error"]["message"], "Invalid parameters sent to tool: get_ticket")
-
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once()
-        self.app.ticket_orchestrator.tool_registry.definitions["get_ticket"].function.assert_not_called()
+        self.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once()
+        self.ticket_orchestrator.tool_registry.definitions["get_ticket"].function.assert_not_called()
         pass

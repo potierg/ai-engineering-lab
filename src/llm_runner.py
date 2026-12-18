@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from decimal import Decimal
 import json
 import logging
@@ -11,6 +12,16 @@ from src.token_counter import TokenCounter
 
 logger = logging.getLogger(__name__)
 budgetManager = BudgetManager()
+
+@dataclass
+class LLMRunnerExecuteParameters:
+    context_items: tuple[ContextItem] | None = None
+    prompt: str | None = None
+    inputs: object | None = None
+
+    llm_client_parameters: LLMClientGenerateParameter | None = None
+    budget: Decimal | None = None
+    cost_llm_results: Decimal = Decimal("0")
 
 class LLMRunner:
     model_config: ModelConfig | None
@@ -29,51 +40,27 @@ class LLMRunner:
         self.limit_cost_per_request = limit_cost_per_request
         self.input_budget = input_budget
 
-    def execute_prompt(self, prompt: str, parameters: LLMClientGenerateParameter | None = None) :
-        context_items: tuple[ContextItem] = (
-            ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
-            ContextItem("description", ContextRole.USER, prompt, 100, True),
-        )
-
-        return self.execute_context(context_items, parameters)
-
-    def execute_context(self, context_items: tuple[ContextItem], parameters: LLMClientGenerateParameter | None = None):
-        try :
-            if self.model_config == None:
-                logger.exception("Please config a model before execute")
-                return 1
-
-
-            context_manager = ContextManager(self.token_counter)
-            result_context_manager = context_manager.build(context_items, self.input_budget)
-            self.metrics = result_context_manager.metrics
-
-            if (result_context_manager.allowed == False):
-                self._generate_error_response("contextManagerError", "Context Manager Denied", result_context_manager.reason)
-                return 1
-
-            if (self._verify_cost(result_context_manager.content) == False):
-                return 1
-
-            return self._generate_response(result_context_manager.content, parameters)
-
-        except Exception as e:
-            logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
-            logger.exception(traceback.format_exc())
-            self._generate_error_response("appException", "Une erreur est survenue: " + (str(e) or repr(e)))
-            return 1
-
-    def execute_inputs(self, prompt: str, inputs: object, parameters: LLMClientGenerateParameter | None = None):
-        try :
-            if self.model_config == None:
-                logger.exception("Please config a model before execute")
-                return 1
-
-            context_items: tuple[ContextItem] = (
-                ContextItem("instruction", ContextRole.USER, prompt, 100, True),
-                ContextItem("input", ContextRole.INPUT, json.dumps(inputs), 100, True),
+    def execute(self, parameters: LLMRunnerExecuteParameters):
+        if (parameters.prompt and parameters.context_items == None and parameters.inputs == None):
+            parameters.context_items = (
+                ContextItem("instruction", ContextRole.SYSTEM, "Répond à l'instruction suivante:", 100, True),
+                ContextItem("description", ContextRole.USER, parameters.prompt, 100, True),
             )
 
+        try :
+            if self.model_config == None:
+                logger.exception("Please config a model before execute")
+                return 1
+
+            context_items = parameters.context_items
+
+            if (parameters.prompt != None and parameters.inputs != None):
+                context_items = (
+                    ContextItem("instruction", ContextRole.USER, parameters.prompt, 100, True),
+                    ContextItem("input", ContextRole.INPUT, json.dumps(parameters.inputs), 100, True),
+                )
+                parameters.llm_client_parameters.inputs = parameters.inputs
+
             context_manager = ContextManager(self.token_counter)
             result_context_manager = context_manager.build(context_items, self.input_budget)
             self.metrics = result_context_manager.metrics
@@ -82,23 +69,21 @@ class LLMRunner:
                 self._generate_error_response("contextManagerError", "Context Manager Denied", result_context_manager.reason)
                 return 1
 
-            if (self._verify_cost(result_context_manager.content) == False):
+            if (self._verify_cost(result_context_manager.content, parameters) == False):
                 return 1
 
-            parameters.inputs = inputs
-            return self._generate_response(prompt, parameters)
+            return self._generate_response(result_context_manager.content, parameters.llm_client_parameters)
 
         except Exception as e:
             logger.exception("Une erreur est survenue" + (str(e) or repr(e)))
             logger.exception(traceback.format_exc())
             self._generate_error_response("appException", "Une erreur est survenue: " + (str(e) or repr(e)))
             return 1
-
 
     def get_results(self) -> LLMResult:
         return self.llm_response
 
-    def _verify_cost(self, context: str) -> bool:
+    def _verify_cost(self, context: str, parameters: LLMRunnerExecuteParameters) -> bool:
         if (self.token_counter.is_valid() == False):
             self._generate_error_response("configError", "Token counter invalid")
             return False
@@ -108,6 +93,12 @@ class LLMRunner:
         if (cost.allowed == False):
             logger.exception("The cost exceed the limit for one request")
             self._generate_error_response("costExceed", "The cost exceed the limit for one request")
+            return False
+
+        # Request cost allowed but exceed the remaining_budget
+        if (parameters.budget and cost.estimated_max_cost_usd + parameters.cost_llm_results > parameters.budget):
+            logger.exception("The cost exceed the remain budget")
+            self._generate_error_response("budgetExceed", "The cost exceed the remain budget")
             return False
 
         return True

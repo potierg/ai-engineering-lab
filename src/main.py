@@ -10,8 +10,8 @@ from openai import OpenAI
 
 from src.budget_manager import BudgetManager
 from src.llm_client import LLMClientGenerateParameter
-from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig
-from src.llm_runner import LLMRunner
+from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig, OutputContract
+from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
 
 from src.ticket_orchestrator import AgentConfig, TicketOrchestrator
 from src.tools.build_tools import BuildTools
@@ -48,42 +48,54 @@ class App:
     def end(self):
         end = perf_counter()
         self.results.set_duration_ms((end - self.startTime) * 1000)
-        self.print_results()
         pass
 
     def execute_prompt(self, prompt: str) -> int :
         self.start()
-        result = self.runner.execute_prompt(prompt)
+        result = self.runner.execute(LLMRunnerExecuteParameters(prompt=prompt))
         self.results.push_llm_result(self.runner.get_results())
-
         self.end()
+
+        self.print_results(self.results.to_json())
         return result
 
     def run_loop_analysis(self, ticket_id: str) -> int:
-        return self.ticket_orchestrator.run_loop_analysis(ticket_id, ["get_ticket", "get_build_status"], AgentConfig(5, 3))
+        code = self.ticket_orchestrator.run_loop_analysis(ticket_id, ["get_ticket", "get_build_status"], AgentConfig(Decimal("0.5"), 5, 3))
+        self.print_results(self.ticket_orchestrator.get_json_results())
+        return code
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
-        return self.ticket_orchestrator.execute_ticket_analysis(context_items)
+        code = self.ticket_orchestrator.execute_ticket_analysis(context_items)
+        self.print_results(self.ticket_orchestrator.get_json_results())
+        return code
 
     def execute_ticket_analysis_with_ticket_id(self, ticket_id: str) -> int:
-        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id(ticket_id)
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id(ticket_id)
+        self.print_results(self.ticket_orchestrator.get_json_results())
+        return code
 
     def execute_ticket_analysis_with_ticket_id_no_tools_sent(self, ticket_id: str) -> int:
-        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_sent(ticket_id)
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_sent(ticket_id)
+        self.print_results(self.ticket_orchestrator.get_json_results())
+        return code
 
     def execute_ticket_analysis_with_ticket_id_no_tools_used(self, ticket_id: str) -> int:
-        return self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_used(ticket_id)
+        code = self.ticket_orchestrator.execute_ticket_analysis_with_ticket_id_no_tools_used(ticket_id)
+        self.print_results(self.ticket_orchestrator.get_json_results())
+        return code
 
     def execute_code_review(self, context_items: tuple[ContextItem]) -> int :
         self.start()
-        result = self.runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=CodeReviewResult))
-        self.results.push_llm_result(self.runner.get_results())
 
+        result = self.runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(structured_type=CodeReviewResult)))
+        self.results.push_llm_result(self.runner.get_results())
         self.end()
+
+        self.print_results(self.results.to_json())
         return result
 
-    def print_results(self):
-        sys.stdout.write(self.results.to_json())
+    def print_results(self, output_formated: str):
+        sys.stdout.write(output_formated)
         pass
 
 if __name__ == "__main__":

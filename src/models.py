@@ -50,11 +50,13 @@ class StopReason(str, Enum):
     SUCCESS = "success"
     MAX_LLM_CALLS = "max_llm_calls"
     MAX_TOOL_EXECUTIONS = "max_tool_execution"
+    TOO_MANY_TOOLS_REQUESTED = "too_many_tools_requested"
     BUDGET_EXCEEDED = "budget_exceeded"
     UNAUTHORIZED_TOOL = "unauthorized_tool"
     INVALID_TOOL_ARGUMENTS = "invalid_tool_arguments"
     TOOL_EXECUTION_ERROR = "tool_execution_error"
     INCOMPLETE_RESPONSE = "incomplete_response"
+    DUPLICATE_TOOL_CALL = "duplicate_tool_call"
 
 @dataclass
 class ContextBuildMetrics:
@@ -294,6 +296,9 @@ class OutputContract:
     error: LLMResultError | None
     metrics: ContextBuildMetrics | None = None
 
+    def to_json():
+        return 
+
 class ToolCall:
     id: str
     name: str
@@ -339,6 +344,16 @@ class AppRunnerResult:
 
         return self.llm_results[len(self.llm_results) - 1]
 
+    def get_llm_result(self, id: str | None) -> LLMResult | None:
+        if (id == None or len(self.llm_results) <= 0):
+            return None
+
+        for result in self.llm_results:
+            if (result.id == id):
+                return result
+
+        return None        
+
     def push_llm_result(self, llm_result: LLMResult):
         self.model = llm_result.model
         self.llm_results.append(llm_result)
@@ -371,6 +386,18 @@ class AppRunnerResult:
             self.mark_error(
                 "Maximum tool executions exceeded",
                 "MaxToolExecutionsExceeded"
+            )
+
+        if (reason == StopReason.TOO_MANY_TOOLS_REQUESTED):
+            self.mark_error(
+                "More than one tool be requested in one time",
+                "TooManyToolsRequested"
+            )
+
+        if (reason == StopReason.DUPLICATE_TOOL_CALL):
+            self.mark_error(
+                "Dublicate call to one tool with same parameters",
+                "DuplicateToolCall"
             )
 
         if (reason == StopReason.BUDGET_EXCEEDED):
@@ -406,8 +433,7 @@ class AppRunnerResult:
     def get_tool_call_by_id(self, tool_call_id) -> ToolCall | None:
         return self.tool_calls.get(tool_call_id)
 
-    # Recreate output Contract
-    def to_json(self, indent=False):
+    def to_output_format(self) -> OutputContract:
         output_contract: OutputContract = OutputContract(
             AgentOutput(self.execution_metrics.llm_calls, self.execution_metrics.tool_calls, self.stop_reason),
             self.usage,
@@ -421,6 +447,11 @@ class AppRunnerResult:
             self.error,
             self.metrics
         )
+        return output_contract
+
+    # Recreate output Contract
+    def to_json(self, indent=False):
+        output_contract = self.to_output_format()
         return json.dumps(dataclasses.asdict(output_contract), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
 
 class Category(str, Enum):

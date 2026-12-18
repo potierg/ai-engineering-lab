@@ -5,12 +5,13 @@ from time import perf_counter
 from typing import Any
 
 from src.llm_client import LLMClientGenerateParameter
-from src.llm_runner import LLMRunner
-from src.models import AppRunnerResult, ContextItem, ContextRole, StopReason, TicketAnalysis, ToolCall
+from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
+from src.models import AppRunnerResult, ContextItem, ContextRole, OutputContract, StopReason, TicketAnalysis, ToolCall
 from src.tools.tools_registry import InvalidToolArguments, ToolEntity, ToolExecutionError, ToolsRegistry, InvalidTool
 
 @dataclass
 class AgentConfig:
+    global_budget: Decimal
     max_llm_calls: int
     max_tool_executions: 3
 
@@ -20,12 +21,10 @@ class TicketOrchestrator:
     allowed_tools = ["get_ticket"]
     results: AppRunnerResult
     startTime: float = 0
-    limit_cost_agent: Decimal = Decimal('0')
 
-    def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry, limit_cost_agent: Decimal = Decimal('0.5')):
+    def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry):
          self.llm_runner = llm_runner
          self.tool_registry = tool_registry
-         self.limit_cost_agent = limit_cost_agent
          pass
 
     def start(self):
@@ -36,7 +35,6 @@ class TicketOrchestrator:
     def end(self):
         end = perf_counter()
         self.results.set_duration_ms((end - self.startTime) * 1000)
-        self.print_results()
         pass
 
     def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig) -> int:
@@ -44,7 +42,7 @@ class TicketOrchestrator:
 
         remain_llm_call = agent_config.max_llm_calls
         remain_tool_call = agent_config.max_tool_executions
-        remain_token_money = self.limit_cost_agent
+        remain_budget = agent_config.global_budget
 
         context_items = tuple([
             ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
@@ -52,11 +50,11 @@ class TicketOrchestrator:
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
         
-        if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), parallel_tool_calls=False), False, context_items, None)):
+        if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), parallel_tool_calls=False, structured_type=TicketAnalysis), False, context_items, None, remain_budget)):
             return 1
 
         remain_llm_call -= 1
-        remain_token_money -= self.results.last_llm_result().cost_usage.total_token_cost
+        remain_budget -= self.results.last_llm_result().cost_usage.total_token_cost
 
         # AGENT LOOP
         while (True):
@@ -70,6 +68,10 @@ class TicketOrchestrator:
                     self.results.agent_stop(StopReason.MAX_TOOL_EXECUTIONS)
                     break
 
+                if (self.results.get_count_tools_to_call() > 1):
+                    self.results.agent_stop(StopReason.TOO_MANY_TOOLS_REQUESTED)
+                    break
+
                 tools_output = self._run_tools(self.results.get_tools_to_call(), allowed_tools)
                 if (tools_output == None):
                     break
@@ -80,37 +82,52 @@ class TicketOrchestrator:
                 self.results.agent_stop(StopReason.MAX_LLM_CALLS)
                 break
 
-            if (remain_token_money <= Decimal("0")):
+            if (remain_budget <= Decimal("0")):
                 self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
                 break
 
-            if (0 != self._run_llm(LLMClientGenerateParameter(last_response_id=self.llm_runner.get_results().id, structured_type=TicketAnalysis), True, None, tools_output)):
+            if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), last_response_id=self.llm_runner.get_results().id, parallel_tool_calls=False, structured_type=TicketAnalysis), True, None, tools_output, remain_budget)):
                 return 1
 
             remain_llm_call -= 1
-            remain_token_money -= self.results.last_llm_result().cost_usage.total_token_cost
+            remain_budget -= self.results.last_llm_result().cost_usage.total_token_cost
 
         self.end()
         return 0 if self.results.error == None else 1
 
     def execute_ticket_analysis(self, context_items: tuple[ContextItem]) -> int :
         self.start()
-        result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        result = self.llm_runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
         return result
 
-    def _run_llm(self, params: LLMClientGenerateParameter, inputs: bool = False, context_items = None, tools_output: None | list[Any] = []) :
-        if (inputs == False):
-            result = self.llm_runner.execute_context(context_items, params)
-            self.results.push_llm_result(self.llm_runner.get_results())
-        else:
-            result = self.llm_runner.execute_inputs("Répond à l'instruction suivante:", tools_output, params)
-            self.results.push_llm_result(self.llm_runner.get_results())
+    def _run_llm(self, params: LLMClientGenerateParameter, inputs: bool = False, context_items = None, tools_output: None | list[Any] = [], budget: Decimal = Decimal("0")):
+
+        request_last_response = self.results.get_llm_result(params.last_response_id)
+        execute_llm_parameters = LLMRunnerExecuteParameters(
+            context_items if inputs == False else None,
+            "Répond à l'instruction suivante:" if inputs else None,
+            tools_output if inputs else None,
+            params,
+            budget,
+            Decimal("0") if request_last_response == None else (request_last_response.cost_usage.total_token_cost)
+        )
+
+        result = self.llm_runner.execute(execute_llm_parameters)
+
+        self.results.push_llm_result(self.llm_runner.get_results())
+
+        if (self.results.last_llm_result().status == "budgetExceed"):
+            self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
+            self.end()
+            return 1
 
         if self.results.last_llm_result().status != "success":
             self.results.agent_stop(StopReason.INCOMPLETE_RESPONSE)
+            self.end()
+            return 1
 
         if result != 0:
             self.end()
@@ -132,7 +149,8 @@ class TicketOrchestrator:
                 tool_call = ToolCall(tool_function.name, parameters)
 
                 if self.results.get_tool_call_by_id(tool_call.id) != None:
-                    continue;
+                    self.results.agent_stop(StopReason.DUPLICATE_TOOL_CALL)
+                    return None
 
                 start = perf_counter()
                 data: ToolEntity = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
@@ -187,7 +205,7 @@ class TicketOrchestrator:
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
-        result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), parallel_tool_calls=False))
+        result = self.llm_runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), parallel_tool_calls=False)))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         if (result != 0):
@@ -214,7 +232,7 @@ class TicketOrchestrator:
             self.end()
             return 1
 
-        result = self.llm_runner.execute_inputs("Répond à l'instruction suivante:", tool_outputs, LLMClientGenerateParameter(last_response_id=self.llm_runner.get_results().id, structured_type=TicketAnalysis))
+        result = self.llm_runner.execute(LLMRunnerExecuteParameters(prompt="Répond à l'instruction suivante:", inputs=tool_outputs, llm_client_parameters= LLMClientGenerateParameter(last_response_id=self.llm_runner.get_results().id, structured_type=TicketAnalysis)))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
@@ -227,7 +245,8 @@ class TicketOrchestrator:
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
-        result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=[]))
+
+        result = self.runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=[])))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
@@ -240,12 +259,14 @@ class TicketOrchestrator:
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
-        result = self.llm_runner.execute_context(context_items, LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), tool_choice="none"))
+        result = self.runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), tool_choice="none")))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
         return result
 
-    def print_results(self):
-        sys.stdout.write(self.results.to_json())
-        pass
+    def get_results(self) -> OutputContract:
+        return self.results.to_output_format()
+
+    def get_json_results(self) -> OutputContract:
+        return self.results.to_json()

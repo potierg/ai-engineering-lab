@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import json
 import os
 import logging
 import sys
@@ -92,7 +93,7 @@ class LLMClient:
         return result
 
     def _generate_parse(self, prompt: str, parameters: LLMClientGenerateParameter | None = None, limit_output_token: int | None = None) -> LLMResult: 
-        query = {
+        query: dict[str, Any] = {
             "model": self.model,
             "input": prompt,
             "max_output_tokens": limit_output_token,

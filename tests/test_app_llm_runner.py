@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 from src.llm_client import LLMClientGenerateParameter
 from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, TicketAnalysis
-from src.llm_runner import LLMRunner
+from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
 
 class TestAppLLMRunner(unittest.TestCase):
     def test_runner_not_execute_generate_if_cost_too_high(self):
@@ -18,10 +18,10 @@ class TestAppLLMRunner(unittest.TestCase):
 
         prompt = "This prompt is not gonna work";
 
-        passed = app._verify_cost(prompt)
+        passed = app._verify_cost(prompt, LLMRunnerExecuteParameters(prompt=prompt))
         self.assertFalse(passed)
 
-        res = app.execute_prompt(prompt)
+        res = app.execute(LLMRunnerExecuteParameters(prompt=prompt))
         self.assertEqual(res, 1)
         app._generate_response.assert_not_called()
 
@@ -34,10 +34,10 @@ class TestAppLLMRunner(unittest.TestCase):
 
         prompt = "This prompt is not gonna work. The context will be too big for allowed any transaction";
 
-        passed = app._verify_cost(prompt)
+        passed = app._verify_cost(prompt, LLMRunnerExecuteParameters(prompt=prompt))
         self.assertFalse(passed)
 
-        res = app.execute_prompt(prompt)
+        res = app.execute(LLMRunnerExecuteParameters(prompt=prompt))
         self.assertEqual(res, 1)
         app._generate_response.assert_not_called()
 
@@ -58,10 +58,10 @@ class TestAppLLMRunner(unittest.TestCase):
 
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
 
-        passed = app._verify_cost(prompt_to_send)
+        passed = app._verify_cost(prompt_to_send, LLMRunnerExecuteParameters(prompt=prompt_to_send))
         self.assertTrue(passed)
 
-        res = app.execute_prompt(prompt_to_send)
+        res = app.execute(LLMRunnerExecuteParameters(prompt=prompt_to_send))
         self.assertEqual(res, 0)
         app._generate_response.assert_called_with("[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n", None)
 
@@ -84,7 +84,7 @@ class TestAppLLMRunner(unittest.TestCase):
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
         prompt_to_send = "This prompt is gonna work. The context will be allowed any transaction";
 
-        app.execute_prompt(prompt_to_send)
+        app.execute(LLMRunnerExecuteParameters(prompt=prompt_to_send))
         client.responses.create.assert_called_once_with(model="gpt-5.4", input="[system]\nRépond à l'instruction suivante:\n[user]\nThis prompt is gonna work. The context will be allowed any transaction\n", max_output_tokens=100)
 
         res = app.get_results()
@@ -119,6 +119,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ],
         "acceptance_criterion": "le bouton doit être activé lorsque tous les champs sont valides.",
     }, ensure_ascii=False)
+
     ticket_context = (
         ContextItem("instruction", ContextRole.SYSTEM, "Retourne une analyse structuré du ticket suivant", 100, True),
         ContextItem("context", ContextRole.TICKET, ticket_payload_string, 100, True),
@@ -141,7 +142,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")
@@ -163,7 +164,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         # self.assertIsNotNone(app.get_results().error)
         # self.assertEqual(app.get_results().status, "providerFailure")
@@ -198,7 +199,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "providerFailure")
@@ -218,7 +219,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "providerFailure")
@@ -229,7 +230,7 @@ class TestAppLLMRunner(unittest.TestCase):
         client = MagicMock()
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30, 20, 10, 15), 100, 0.01, 24)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "contextManagerError")
@@ -240,8 +241,6 @@ class TestAppLLMRunner(unittest.TestCase):
         pass
 
     def test_second_result_is_diff(self):
-        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-
         client = MagicMock()
         client.responses.create = MagicMock(return_value=SimpleNamespace(
             model="test",
@@ -254,13 +253,13 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 100, 20, 10, 15), 10, 0.01, 24000)
-        app.execute_prompt("Test")
+        app.execute(LLMRunnerExecuteParameters(prompt="Test"))
 
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")
         self.assertEqual(app.get_results().response, "OK")
 
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=TicketAnalysis))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=TicketAnalysis)))
 
         self.assertIsNotNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "costExceed")
@@ -283,7 +282,7 @@ class TestAppLLMRunner(unittest.TestCase):
         ))
 
         app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, 10, 15), 100, 0.01, 24000)
-        app.execute_context(self.ticket_context, LLMClientGenerateParameter(structured_type=CodeReviewResult))
+        app.execute(LLMRunnerExecuteParameters(context_items=self.ticket_context, llm_client_parameters=LLMClientGenerateParameter(structured_type=CodeReviewResult)))
 
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")

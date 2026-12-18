@@ -12,7 +12,7 @@ from unittest.mock import _Call, MagicMock, call
 from src.llm_runner import LLMRunner
 from src.main import App
 from src.models import ModelConfig, StopReason, TicketAnalysis
-from src.ticket_orchestrator import AgentConfig
+from src.ticket_orchestrator import AgentConfig, TicketOrchestrator
 from src.tools.build_tools import BuildTools
 from src.tools.ticket_tools import TICKETS, TicketTools
 from src.tools.tools_registry import ToolsRegistry
@@ -48,19 +48,23 @@ class Mockable():
 class TestAgentLoop(unittest.TestCase):
     model = "gpt-5.4"
     allowed_tools = ["get_ticket", "get_build_status"]
+    ticket_orchestrator: TicketOrchestrator
 
     def setUp(self):
-        self.client = MagicMock()
-        self.app = App(LLMRunner(self.client,
+        client = MagicMock()
+        tool_registry = ToolsRegistry()
+        tool_registry.register(TicketTools().get_ticket_definition())
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        self.ticket_orchestrator = TicketOrchestrator(LLMRunner(client,
             ModelConfig(self.model, 3000, 100, Decimal("2"), Decimal("10")),
             100,
             Decimal("0.10"),
-            24000)
-        )
+            24000), tool_registry)
 
     def test_multi_turn_success(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -84,25 +88,21 @@ class TestAgentLoop(unittest.TestCase):
             Mockable().mock_llm_response("resp-003", None, ticket, None)
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
-        response = json.loads(output.getvalue())
-
-        self.assertEqual(response["status"], "success")
-        self.assertIsNone(response["error"])
-
-        self.assertEqual(response["agent"]['llm_calls'], 3)
-        self.assertEqual(response["agent"]['tool_executions'], 2)
-
-        self.assertIsNotNone(response["structured_object"])
-
-        self.assertEqual(self.app.ticket_orchestrator.results.last_llm_result().structured_object, ticket)
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
         self.assertEqual(code, 0)
+
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "success")
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().error)
+
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 3)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 2)
+
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().structured_object)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().structured_object, ticket)
 
     def test_response_ids_propagated(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -126,12 +126,10 @@ class TestAgentLoop(unittest.TestCase):
             Mockable().mock_llm_response("resp-003", None, ticket, None)
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
         self.assertEqual(code, 0)
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
 
         self.assertEqual(
@@ -153,7 +151,7 @@ class TestAgentLoop(unittest.TestCase):
     def test_max_llm_calls(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -177,23 +175,19 @@ class TestAgentLoop(unittest.TestCase):
             Mockable().mock_llm_response("resp-003", None, ticket, None)
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket", "get_build_status"], AgentConfig(2, 2))
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 2, 2))
         self.assertEqual(code, 1)
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.MAX_LLM_CALLS)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 2)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.MAX_LLM_CALLS)
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
-        self.assertIsNone(response["structured_object"])
-
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 2)
 
@@ -202,7 +196,7 @@ class TestAgentLoop(unittest.TestCase):
     def test_max_tool_executions(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -233,34 +227,29 @@ class TestAgentLoop(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket", "get_build_status"], AgentConfig(2, 1))
+
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 2, 1))
         self.assertEqual(code, 1)
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.MAX_TOOL_EXECUTIONS)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.MAX_TOOL_EXECUTIONS)
-
-        self.assertIsNone(response["structured_object"])
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
         build_tool.get_build_status.assert_not_called()
 
         pass
 
     def test_budget_exceeded_during_loop(self):
-        self.app.ticket_orchestrator.limit_cost_agent = Decimal("0.001")
-
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -291,28 +280,24 @@ class TestAgentLoop(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket", "get_build_status"], AgentConfig(3, 5))
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.003"), 3, 5))
+        self.assertEqual(code, 1)
 
         ticket_tool.get_ticket.assert_called()
         build_tool.get_build_status.assert_not_called()
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(code, 1)
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.BUDGET_EXCEEDED)
 
-        self.assertEqual(response["agent"]['llm_calls'], 1)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.BUDGET_EXCEEDED)
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
-        self.assertIsNone(response["structured_object"])
-
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 1)
 
@@ -321,7 +306,7 @@ class TestAgentLoop(unittest.TestCase):
     def test_unauthorized_tool_on_second_turn(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -352,28 +337,25 @@ class TestAgentLoop(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket"], AgentConfig(3, 5))
+
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket"], AgentConfig(Decimal("0.5"), 3, 5))
         self.assertEqual(code, 1)
 
         ticket_tool.get_ticket.assert_called()
         build_tool.get_build_status.assert_not_called()
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.UNAUTHORIZED_TOOL)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.UNAUTHORIZED_TOOL)
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
-        self.assertIsNone(response["structured_object"])
-
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 2)
 
@@ -382,7 +364,7 @@ class TestAgentLoop(unittest.TestCase):
     def test_invalid_arguments_on_second_turn(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
 
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -413,35 +395,31 @@ class TestAgentLoop(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket", "get_build_status"], AgentConfig(3, 5))
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 3, 5))
         self.assertEqual(code, 1)
-
-        response = json.loads(output.getvalue())
 
         ticket_tool.get_ticket.assert_called()
         build_tool.get_build_status.assert_not_called()
 
-        self.assertEqual(response["status"], "error")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.INVALID_TOOL_ARGUMENTS)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.INVALID_TOOL_ARGUMENTS)
 
-        self.assertIsNone(response["structured_object"])
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 2)
 
         pass
 
     def test_incomplete_response_stops_loop(self):
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -462,32 +440,28 @@ class TestAgentLoop(unittest.TestCase):
         build_tool = BuildTools()
         build_tool.get_build_status = MagicMock()
         tool_registry.register(build_tool.get_build_status_definition())
-        self.app.ticket_orchestrator.tool_registry = tool_registry
+        self.ticket_orchestrator.tool_registry = tool_registry
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.ticket_orchestrator.run_loop_analysis("DEMO-142", ["get_ticket", "get_build_status"], AgentConfig(3, 5))
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 3, 5))
         self.assertEqual(code, 1)
 
         ticket_tool.get_ticket.assert_called()
         build_tool.get_build_status.assert_not_called()
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "providerFailure")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "providerFailure")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.INCOMPLETE_RESPONSE)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.INCOMPLETE_RESPONSE)
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
-        self.assertIsNone(response["structured_object"])
-
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 2)
 
-        parse_mock = self.app.ticket_orchestrator.llm_runner.client.responses.parse
+        parse_mock = self.ticket_orchestrator.llm_runner.client.responses.parse
         calls = parse_mock.call_args_list
         self.assertEqual(len(calls), 2)
 
@@ -495,7 +469,7 @@ class TestAgentLoop(unittest.TestCase):
 
     def test_agent_state_reset(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -530,66 +504,54 @@ class TestAgentLoop(unittest.TestCase):
             Mockable().mock_llm_response("resp-002", None, None, [], False)
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
         self.assertEqual(code, 0)
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "success")
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "success")
-        self.assertIsNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().usage.input_token, 1200)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().usage.output_token, 546)
 
-        self.assertEqual(response["usage"]['input_token'], 1200)
-        self.assertEqual(response["usage"]['output_token'], 546)
-
-        self.assertEqual(response["agent"]['llm_calls'], 3)
-        self.assertEqual(response["agent"]['tool_executions'], 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 3)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 2)
 
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
         self.assertEqual(code, 1)
 
-        response = json.loads(output.getvalue())
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "providerFailure")
+        self.assertIsNotNone(self.ticket_orchestrator.results.to_output_format().error)
 
-        self.assertEqual(response["status"], "providerFailure")
-        self.assertIsNotNone(response["error"])
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, StopReason.INCOMPLETE_RESPONSE)
 
-        self.assertEqual(response["agent"]['llm_calls'], 2)
-        self.assertEqual(response["agent"]['tool_executions'], 1)
-        self.assertEqual(response["agent"]['stop_reason'], StopReason.INCOMPLETE_RESPONSE)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().usage.input_token, 800)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().usage.output_token, 364)
 
-        self.assertEqual(response["usage"]['input_token'], 800)
-        self.assertEqual(response["usage"]['output_token'], 364)
-
-        self.assertIsNone(response["structured_object"])
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().structured_object)
 
         pass
 
     def test_final_response_without_tool(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-003", None, ticket, None),
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
         self.assertEqual(code, 0)
-        response = json.loads(output.getvalue())
-
-        self.assertEqual(response["status"], "success")
-        self.assertIsNone(response["error"])
-        self.assertEqual(response["agent"]['llm_calls'], 1)
-        self.assertEqual(response["agent"]['tool_executions'], 0)
-        self.assertIsNone(response["error"])
-        self.assertEqual(self.app.ticket_orchestrator.results.last_llm_result().structured_object, ticket)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "success")
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().error)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 0)
+        self.assertIsNone(self.ticket_orchestrator.results.to_output_format().error)
+        self.assertEqual(self.ticket_orchestrator.results.last_llm_result().structured_object, ticket)
 
 
-    def test_same_handler_call_once(self):
+    def test_same_handler_call_twice(self):
         ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
-        self.app.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
             Mockable().mock_llm_response("resp-001", None, None, [
                 SimpleNamespace(
                     type= "function_call",
@@ -623,9 +585,7 @@ class TestAgentLoop(unittest.TestCase):
             Mockable().mock_llm_response("resp-004", None, ticket, None),
         ])
 
-        output = io.StringIO()
-        with redirect_stdout(output):
-            code = self.app.run_loop_analysis("DEMO-142")
-        self.assertEqual(code, 0)
+        code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+        self.assertEqual(code, 1)
 
-        self.assertEqual(self.app.ticket_orchestrator.results.execution_metrics.tool_calls, 2)
+        self.assertEqual(self.ticket_orchestrator.results.execution_metrics.tool_calls, 1)
