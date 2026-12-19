@@ -1,14 +1,28 @@
 from decimal import Decimal
 import json
 from types import SimpleNamespace
+from typing import Any
 import unittest
 from unittest.mock import MagicMock
 
 from src.llm_client import LLMClientGenerateParameter
 from src.models import CodeReviewResult, ContextItem, ContextRole, ModelConfig, TicketAnalysis
 from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
+from src.tools.build_tools import BuildTools
+from src.tools.ticket_tools import TicketTools
+from src.tools.tools_registry import ToolsRegistry
 
 class TestAppLLMRunner(unittest.TestCase):
+    def mock_token_counter(self, text: str) -> int:
+        parts = text.split("\n")
+        token = 0
+        for part in parts:
+            try:
+                token += int(part)
+            except:
+                token += len(part)
+        return token
+
     def test_runner_not_execute_generate_if_cost_too_high(self):
 
         client = MagicMock()
@@ -19,7 +33,7 @@ class TestAppLLMRunner(unittest.TestCase):
         prompt = "This prompt is not gonna work";
 
         passed = app._verify_cost(prompt, LLMRunnerExecuteParameters(prompt=prompt))
-        self.assertFalse(passed)
+        self.assertFalse(passed.allowed)
 
         res = app.execute(LLMRunnerExecuteParameters(prompt=prompt))
         self.assertEqual(res, 1)
@@ -35,7 +49,7 @@ class TestAppLLMRunner(unittest.TestCase):
         prompt = "This prompt is not gonna work. The context will be too big for allowed any transaction";
 
         passed = app._verify_cost(prompt, LLMRunnerExecuteParameters(prompt=prompt))
-        self.assertFalse(passed)
+        self.assertFalse(passed.allowed)
 
         res = app.execute(LLMRunnerExecuteParameters(prompt=prompt))
         self.assertEqual(res, 1)
@@ -287,3 +301,120 @@ class TestAppLLMRunner(unittest.TestCase):
         self.assertIsNone(app.get_results().error)
         self.assertEqual(app.get_results().status, "success")
         self.assertEqual(app.get_results().structured_object, code_review)
+        
+
+    def mock_cost(self, app: LLMRunner, tool_registry, context: str, runner_params: LLMRunnerExecuteParameters) -> dict[str, Any]:
+        token_counter = MagicMock()
+        token_counter.count = MagicMock(side_effect=self.mock_token_counter)
+
+        app.token_counter = token_counter
+
+        cost = app._verify_cost(context, runner_params)
+
+        parse_token_counter = token_counter.count
+        calls = parse_token_counter.call_args_list
+
+        return SimpleNamespace(
+            cost=cost,
+            calls=calls,
+            tool_registry=tool_registry
+        )
+
+    def test_verify_cost_with_enough_budget(self):
+        client = MagicMock()
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, Decimal("10"), Decimal("1.5")), 100, 0.10, 24000)
+
+        tool_registry = ToolsRegistry()
+        tool_registry.register(TicketTools().get_ticket_definition())
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        result = self.mock_cost(app, tool_registry, "1000", LLMRunnerExecuteParameters(
+            previous_context_tokens=250,
+            llm_client_parameters=LLMClientGenerateParameter(
+                structured_type=TicketAnalysis,
+                tools_list=tool_registry.get_schemas(['get_ticket', 'get_build_status']),
+                inputs=[
+                    {
+                        "type": "function_call_output",
+                        "call_id": "call_001",
+                        "output": json.dumps({'ticket': "My Ticket"})
+                    }
+                ]
+            )
+        ))
+        self.assertEqual(result.cost.allowed, True)
+        self.assertEqual(result.cost.estimated_input_tokens, 2886)
+        self.assertEqual(result.cost.requested_output_tokens, 100)
+        self.assertEqual(result.cost.estimated_max_cost_usd, Decimal('0.02901'))
+        self.assertIsNone(result.cost.reason)
+
+        self.assertEqual(len(result.calls), 3)
+        self.assertEqual(
+            [
+                (
+                    call.kwargs.get("text")
+                )
+                for call in result.calls
+            ],
+            [
+                ("1000"),
+                (json.dumps(result.tool_registry.get_schemas(['get_ticket', 'get_build_status']))),
+                (json.dumps(TicketAnalysis.model_json_schema())),
+            ],
+        )
+
+    def test_cost_not_allowed_with_small_input_budget(self):
+        client = MagicMock()
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 300, 20, Decimal("10"), Decimal("1.5")), 100, 0.10, 24000)
+
+        tool_registry = ToolsRegistry()
+        tool_registry.register(TicketTools().get_ticket_definition())
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        result = self.mock_cost(app, tool_registry, "1000", LLMRunnerExecuteParameters(
+            previous_context_tokens=250,
+            llm_client_parameters=LLMClientGenerateParameter(
+                structured_type=TicketAnalysis,
+                tools_list=tool_registry.get_schemas(['get_ticket', 'get_build_status']),
+                inputs=[
+                    {
+                        "type": "function_call_output",
+                        "call_id": "call_001",
+                        "output": json.dumps({'ticket': "My Ticket"})
+                    }
+                ]
+            )
+        ))
+        self.assertEqual(result.cost.allowed, False)
+        self.assertEqual(result.cost.reason, "costExceed")
+
+        pass
+
+    def test_cost_not_allowed_with_small_global_budget(self):
+        client = MagicMock()
+        app = LLMRunner(client, ModelConfig("gpt-5.4", 30000, 2000, Decimal("10"), Decimal("1.5")), 100, 0.10, 24000)
+
+        tool_registry = ToolsRegistry()
+        tool_registry.register(TicketTools().get_ticket_definition())
+        tool_registry.register(BuildTools().get_build_status_definition())
+
+        result = self.mock_cost(app, tool_registry, "1000", LLMRunnerExecuteParameters(
+            budget=Decimal("0.01"),
+            previous_context_tokens=250,
+            llm_client_parameters=LLMClientGenerateParameter(
+                structured_type=TicketAnalysis,
+                tools_list=tool_registry.get_schemas(['get_ticket', 'get_build_status']),
+                inputs=[
+                    {
+                        "type": "function_call_output",
+                        "call_id": "call_001",
+                        "output": json.dumps({'ticket': "My Ticket"})
+                    }
+                ]
+            )
+        ))
+        self.assertEqual(result.cost.allowed, False)
+        self.assertEqual(result.cost.reason, "budgetExceed")
+
+        pass
+

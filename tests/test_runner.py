@@ -11,7 +11,6 @@ from src.models import LLMResult, TicketAnalysis
 model = "gpt-5.4"
 
 class TestRunner(unittest.TestCase):
-
     def test_complete_response(self):
         response = SimpleNamespace(
             model="test-model",

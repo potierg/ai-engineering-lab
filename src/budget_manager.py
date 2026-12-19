@@ -1,11 +1,19 @@
+from dataclasses import dataclass
 from decimal import Decimal
 from types import SimpleNamespace
 
 from src.models import ModelConfig
 
+@dataclass
+class BudgetManagerCost:
+    allowed: bool
+    estimated_input_tokens: int = 0
+    requested_output_tokens: int = 0
+    estimated_max_cost_usd: Decimal = Decimal("0")
+    reason: str | None = None
 
 class BudgetManager:
-    def check(self, input_tokens: int, max_output_token: int, config: ModelConfig, remaining_budget: Decimal):
+    def check(self, input_tokens: int, max_output_token: int, config: ModelConfig, remaining_budget: Decimal) -> BudgetManagerCost:
         if (input_tokens < 0 or max_output_token < 0):
             raise Exception("Invalid input values")
 
@@ -28,7 +36,7 @@ class BudgetManager:
             reason = "The total cost exceed the budget allowed"
 
 
-        return SimpleNamespace(
+        return BudgetManagerCost(
             allowed=allowed,
             estimated_input_tokens= input_tokens,
             requested_output_tokens= max_output_token,

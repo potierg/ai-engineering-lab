@@ -112,7 +112,7 @@ class TicketOrchestrator:
             tools_output if inputs else None,
             params,
             budget,
-            Decimal("0") if request_last_response == None else (request_last_response.cost_usage.total_token_cost)
+            0 if request_last_response == None else (request_last_response.usage.total_token)
         )
 
         result = self.llm_runner.execute(execute_llm_parameters)
@@ -246,7 +246,7 @@ class TicketOrchestrator:
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
 
-        result = self.runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=[])))
+        result = self.llm_runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=[])))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()
@@ -259,7 +259,7 @@ class TicketOrchestrator:
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
-        result = self.runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), tool_choice="none")))
+        result = self.llm_runner.execute(LLMRunnerExecuteParameters(context_items=context_items, llm_client_parameters=LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(self.allowed_tools), tool_choice="none")))
         self.results.push_llm_result(self.llm_runner.get_results())
 
         self.end()

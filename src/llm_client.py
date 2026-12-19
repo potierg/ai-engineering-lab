@@ -10,6 +10,7 @@ from time import perf_counter
 from enum import Enum
 
 from openai import OpenAI
+from pydantic import BaseModel
 
 from src.models import LLMResult
 
@@ -21,7 +22,7 @@ class LLMClientGenerateParameter:
     tools_list: object | None = None
     parallel_tool_calls: bool = False
     last_response_id: str | None =  None
-    structured_type: Any = None
+    structured_type: BaseModel | None = None
     inputs: object = None
 
 

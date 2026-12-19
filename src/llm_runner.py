@@ -4,7 +4,7 @@ import json
 import logging
 import traceback
 
-from src.budget_manager import BudgetManager
+from src.budget_manager import BudgetManager, BudgetManagerCost
 from src.context_manager import ContextManager
 from src.llm_client import LLMClient, LLMClientGenerateParameter
 from src.models import ContextItem, ContextRole, LLMResult, LLMResultError, ModelConfig
@@ -21,7 +21,7 @@ class LLMRunnerExecuteParameters:
 
     llm_client_parameters: LLMClientGenerateParameter | None = None
     budget: Decimal | None = None
-    cost_llm_results: Decimal = Decimal("0")
+    previous_context_tokens: int = 0
 
 class LLMRunner:
     model_config: ModelConfig | None
@@ -69,7 +69,7 @@ class LLMRunner:
                 self._generate_error_response("contextManagerError", "Context Manager Denied", result_context_manager.reason)
                 return 1
 
-            if (self._verify_cost(result_context_manager.content, parameters) == False):
+            if (self._verify_cost(result_context_manager.content, parameters).allowed == False):
                 return 1
 
             return self._generate_response(result_context_manager.content, parameters.llm_client_parameters)
@@ -83,25 +83,43 @@ class LLMRunner:
     def get_results(self) -> LLMResult:
         return self.llm_response
 
-    def _verify_cost(self, context: str, parameters: LLMRunnerExecuteParameters) -> bool:
+    def _verify_cost(self, context: str, parameters: LLMRunnerExecuteParameters) -> BudgetManagerCost:
         if (self.token_counter.is_valid() == False):
             self._generate_error_response("configError", "Token counter invalid")
-            return False
+            return BudgetManagerCost(allowed=False, reason="Token counter invalid")
 
-        count = self.token_counter.count(context)
-        cost = budgetManager.check(count, self.requested_output_token, self.model_config, self.limit_cost_per_request)
+        input_token = 0
+        # Tokens du contexte précédent
+        input_token += parameters.previous_context_tokens
+
+        # Tokenisation du nouveau contexte
+        input_token += self.token_counter.count(text=context)
+
+        # Tokenisation des schémas d'outils
+        if (parameters.llm_client_parameters and parameters.llm_client_parameters.tools_list != None):
+            input_token += self.token_counter.count(text=json.dumps(parameters.llm_client_parameters.tools_list))
+
+        # Tokenisation du schéma Structured Output
+        if (parameters.llm_client_parameters and parameters.llm_client_parameters.structured_type != None):
+            input_token += self.token_counter.count(text=json.dumps(parameters.llm_client_parameters.structured_type.model_json_schema()))
+
+        cost = budgetManager.check(input_token, self.requested_output_token, self.model_config, self.limit_cost_per_request)
+
         if (cost.allowed == False):
             logger.exception("The cost exceed the limit for one request")
             self._generate_error_response("costExceed", "The cost exceed the limit for one request")
-            return False
+            cost.reason = "costExceed"
+            return cost
 
         # Request cost allowed but exceed the remaining_budget
-        if (parameters.budget and cost.estimated_max_cost_usd + parameters.cost_llm_results > parameters.budget):
+        if (parameters.budget != None and cost.estimated_max_cost_usd > parameters.budget):
             logger.exception("The cost exceed the remain budget")
             self._generate_error_response("budgetExceed", "The cost exceed the remain budget")
-            return False
+            cost.reason = "budgetExceed"
+            cost.allowed = False
+            return cost
 
-        return True
+        return cost
 
     def _generate_error_response(self, status: str, message: str, cause: str | None = None) :
         self.llm_response: LLMResult = LLMResult()
