@@ -7,7 +7,7 @@ import json
 from types import SimpleNamespace
 import unittest
 from unittest import mock
-from unittest.mock import _Call, MagicMock, call
+from unittest.mock import _Call, MagicMock, call, patch
 
 from src.llm_runner import LLMRunner
 from src.main import App
@@ -589,3 +589,62 @@ class TestAgentLoop(unittest.TestCase):
         self.assertEqual(code, 1)
 
         self.assertEqual(self.ticket_orchestrator.results.execution_metrics.tool_calls, 1)
+
+
+    def test_deadline_exceeded_before_llm_call(self):
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+            Mockable().mock_llm_response("resp-001", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                    name= "get_ticket",
+                    arguments="{\"ticket_id\":\"DEMO-142\"}",
+                    status="completed"
+                )
+            ])
+        ])
+
+        with patch("src.llm_client.perf_counter") as mock_time_client:
+            with patch("src.ticket_orchestrator.perf_counter") as mock_time_tool:
+                mock_time_client.side_effect = [0, 10]
+                mock_time_tool.side_effect = [0, 0, 25, 35]
+                code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3, 30))
+
+        self.assertEqual(code, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, "deadline_exceeded")
+
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().error.cause, "DeadlineExceeded")
+
+        pass
+
+    def test_deadline_exceeded_before_tool_execution(self):
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+            Mockable().mock_llm_response("resp-001", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                    name= "get_ticket",
+                    arguments="{\"ticket_id\":\"DEMO-142\"}",
+                    status="completed"
+                )
+            ])
+        ])
+
+        with patch("src.llm_client.perf_counter") as mock_time:
+            mock_time.side_effect = [0, 35]
+            code = self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3, 30))
+
+        self.assertEqual(code, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.llm_calls, 1)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.tool_executions, 0)
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().agent.stop_reason, "deadline_exceeded")
+
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().status, "error")
+        self.assertEqual(self.ticket_orchestrator.results.to_output_format().error.cause, "DeadlineExceeded")
+
+        pass

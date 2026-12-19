@@ -4,7 +4,7 @@ import io
 import json
 from types import SimpleNamespace
 import unittest
-from unittest.mock import _Call, MagicMock
+from unittest.mock import _Call, MagicMock, patch
 
 from src.llm_runner import LLMRunner
 from src.main import App
@@ -26,7 +26,7 @@ def get_input(call: _Call) -> list[dict[str, str]]:
         and item.get("type") == "function_call_output"
     }
 
-class TestAppTicketRunner(unittest.TestCase):
+class TestTicketOrchestrator(unittest.TestCase):
     model = "gpt-5.4"
     allowed_tools = ["get_ticket"]
     ticket_orchestrator: TicketOrchestrator

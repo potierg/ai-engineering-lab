@@ -57,6 +57,7 @@ class StopReason(str, Enum):
     TOOL_EXECUTION_ERROR = "tool_execution_error"
     INCOMPLETE_RESPONSE = "incomplete_response"
     DUPLICATE_TOOL_CALL = "duplicate_tool_call"
+    DEADLINE_EXCEEDED = "deadline_exceeded"
 
 @dataclass
 class ContextBuildMetrics:
@@ -266,8 +267,8 @@ def default_execution_metrics():
 class ExecutionMetrics:
     llm_calls: int = 0
     tool_calls: int = 0
-    llm_duration_ms: int = 0
-    tool_duration_ms: int = 0
+    llm_duration_ms: float = 0
+    tool_duration_ms: float = 0
 
     def append_metrics(self, llm_calls, tool_calls, llm_duration_ms, tool_duration_ms):
         self.llm_calls += llm_calls
@@ -304,7 +305,7 @@ class ToolCall:
     name: str
     parameters: Any
     result: Any
-    duration_ms: int = 0
+    duration_ms: float = 0.0
 
     def __init__(self, name, parameters, ):
         json_parameters = json.dumps(parameters, sort_keys=True)
@@ -324,7 +325,7 @@ class AppRunnerResult:
     tool_calls: dict[str, ToolCall]
 
     model: str = ""
-    duration_ms: int = 0
+    duration_ms: float = 0.0
     status: str | None = None
     error: LLMResultError | None = None
     metrics: ContextBuildMetrics | None = None
@@ -406,6 +407,13 @@ class AppRunnerResult:
                 "BudgetExceeded"
             )
 
+        if (reason == StopReason.DEADLINE_EXCEEDED):
+            self.mark_error(
+                "Maximum time exceeded",
+                "DeadlineExceeded"
+            )
+
+
 
     def mark_error(self, message, cause):
         self.status = "error"
@@ -432,6 +440,9 @@ class AppRunnerResult:
 
     def get_tool_call_by_id(self, tool_call_id) -> ToolCall | None:
         return self.tool_calls.get(tool_call_id)
+
+    def get_running_time_sec(self) -> float:
+        return (self.execution_metrics.llm_duration_ms + self.execution_metrics.tool_duration_ms) / 1000
 
     def to_output_format(self) -> OutputContract:
         output_contract: OutputContract = OutputContract(

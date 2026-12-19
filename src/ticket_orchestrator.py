@@ -14,6 +14,7 @@ class AgentConfig:
     global_budget: Decimal
     max_llm_calls: int
     max_tool_executions: 3
+    max_execution_seconds: float = 60.0
 
 class TicketOrchestrator:
     llm_runner: LLMRunner
@@ -49,12 +50,17 @@ class TicketOrchestrator:
             "priority, current status and affected component." \
             "Use the available tool to retrieve the ticket.", 100, True)
         ])
+
+        if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
+            self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+            return 1
         
         if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), parallel_tool_calls=False, structured_type=TicketAnalysis), False, context_items, None, remain_budget)):
             return 1
 
         remain_llm_call -= 1
         remain_budget -= self.results.last_llm_result().cost_usage.total_token_cost
+
 
         # AGENT LOOP
         while (True):
@@ -63,10 +69,14 @@ class TicketOrchestrator:
             if (self.results.get_structured_object() != None):
                 break
 
+            if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
+                self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+                return 1
+
             if (self.results.get_count_tools_to_call() > 0):
                 if (remain_tool_call <= 0):
                     self.results.agent_stop(StopReason.MAX_TOOL_EXECUTIONS)
-                    break
+                    return 1
 
                 if (self.results.get_count_tools_to_call() > 1):
                     self.results.agent_stop(StopReason.TOO_MANY_TOOLS_REQUESTED)
@@ -80,13 +90,23 @@ class TicketOrchestrator:
 
             if (remain_llm_call <= 0):
                 self.results.agent_stop(StopReason.MAX_LLM_CALLS)
-                break
+                return 1
 
             if (remain_budget <= Decimal("0")):
                 self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
-                break
+                return 1
 
-            if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), last_response_id=self.llm_runner.get_results().id, parallel_tool_calls=False, structured_type=TicketAnalysis), True, None, tools_output, remain_budget)):
+            if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
+                self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+                return 1
+
+            if (0 != self._run_llm(LLMClientGenerateParameter(
+                tools_list=self.tool_registry.get_schemas(allowed_tools),
+                last_response_id=self.llm_runner.get_results().id,
+                parallel_tool_calls=False,
+                structured_type=TicketAnalysis,
+                timeout=agent_config.max_execution_seconds - self.results.get_running_time_sec()
+            ), True, None, tools_output, remain_budget)):
                 return 1
 
             remain_llm_call -= 1

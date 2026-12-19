@@ -24,6 +24,7 @@ class LLMClientGenerateParameter:
     last_response_id: str | None =  None
     structured_type: BaseModel | None = None
     inputs: object = None
+    timeout: float = 0.0
 
 
 class LLMClient:
