@@ -417,4 +417,3 @@ class TestAppLLMRunner(unittest.TestCase):
         self.assertEqual(result.cost.reason, "budgetExceed")
 
         pass
-

@@ -484,3 +484,5 @@ class TestTicketOrchestrator(unittest.TestCase):
         self.ticket_orchestrator.llm_runner.client.responses.parse.assert_called_once()
         self.ticket_orchestrator.tool_registry.definitions["get_ticket"].function.assert_not_called()
         pass
+
+

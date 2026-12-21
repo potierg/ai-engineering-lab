@@ -465,6 +465,18 @@ class AppRunnerResult:
         output_contract = self.to_output_format()
         return json.dumps(dataclasses.asdict(output_contract), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
 
+    def to_final_log(self) -> dict[str, Any]:
+        return {
+            "llm_calls": self.execution_metrics.llm_calls,
+            "tool_executions": self.execution_metrics.tool_calls,
+            "input_tokens": self.usage.input_token,
+            "output_tokens": self.usage.output_token,
+            "total_tokens": self.usage.total_token,
+            "llm_duration_ms": self.execution_metrics.llm_duration_ms,
+            "tool_duration_ms": self.execution_metrics.tool_duration_ms
+        }
+        pass
+
 class Category(str, Enum):
     bug = "bug"
     feature = "feature"

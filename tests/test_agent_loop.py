@@ -648,3 +648,195 @@ class TestAgentLoop(unittest.TestCase):
         self.assertEqual(self.ticket_orchestrator.results.to_output_format().error.cause, "DeadlineExceeded")
 
         pass
+
+# Test logger
+
+    def is_json(self, myjson):
+        try:
+            json.loads(myjson)
+        except ValueError as e:
+            return False
+        return True
+
+    def mock_success_ticket(self):
+        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+            Mockable().mock_llm_response("resp-001", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                    name= "get_ticket",
+                    arguments="{\"ticket_id\":\"DEMO-142\"}",
+                    status="completed"
+                )
+            ]),
+            Mockable().mock_llm_response("resp-002", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_unLAR8MvFNptuiZK6K6HCy5k",
+                    name= "get_build_status",
+                    arguments="{\"build_id\":\"BUILD-42\"}",
+                    status="completed"
+                )
+            ]),
+            Mockable().mock_llm_response("resp-003", None, ticket, None)
+        ])
+
+    def mock_budget_exceed(self):
+        ticket = TicketAnalysis(category="bug", complexity="medium", summary="Test", requires_human=False, reason="Reason", affected_files=[])
+
+        self.ticket_orchestrator.llm_runner.client.responses.parse = MagicMock(side_effect=[
+            Mockable().mock_llm_response("resp-001", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_001",
+                    name= "get_ticket",
+                    arguments="{\"ticket_id\":\"DEMO-142\"}",
+                    status="completed"
+                )
+            ]),
+            Mockable().mock_llm_response("resp-002", None, None, [
+                SimpleNamespace(
+                    type= "function_call",
+                    id= "fc_67ca09c6bedc8190a7abfec07b1a1332096610f474011cc0",
+                    call_id= "call_002",
+                    name= "get_build_status",
+                    arguments="{\"build_id\":\"BUILD-42\"}",
+                    status="completed"
+                )
+            ]),
+            Mockable().mock_llm_response("resp-003", None, ticket, None)
+        ])
+
+        tool_registry: ToolsRegistry = ToolsRegistry()
+        ticket_tool = TicketTools()
+        ticket_tool.get_ticket = MagicMock(return_value=TICKETS['DEMO-142'])
+        tool_registry.register(ticket_tool.get_ticket_definition())
+        build_tool = BuildTools()
+        build_tool.get_build_status = MagicMock()
+        tool_registry.register(build_tool.get_build_status_definition())
+        self.ticket_orchestrator.tool_registry = tool_registry
+
+        self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.003"), 3, 5))
+
+
+    def test_structured_logs_are_valid_json(self):
+        self.mock_success_ticket()
+
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+            pass
+
+        records = captured.records
+        for record in records:
+            self.assertEqual(self.is_json(record.getMessage()), True)
+            object_record = json.loads(record.getMessage())
+            self.assertIsNotNone(object_record['timestamp'])
+            self.assertIsNotNone(object_record['level'])
+            self.assertIsNotNone(object_record['run_id'])
+            self.assertIsNotNone(object_record['event'])
+        pass
+
+    def test_run_id_is_consistent(self):
+        self.mock_success_ticket()
+
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+            pass
+
+        records = captured.records
+        run_id = json.loads(records[0].getMessage())['run_id']
+        for record in records:
+            object_record = json.loads(record.getMessage())
+            self.assertEqual(object_record['run_id'], run_id)
+        pass
+
+    def test_run_id_changes_between_analyses(self):
+        self.mock_success_ticket()
+        
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+            pass
+        records = captured.records
+        run_id = json.loads(records[0].getMessage())['run_id']
+
+        self.mock_success_ticket()
+        
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+            pass
+        records = captured.records
+        second_run_id = json.loads(records[0].getMessage())['run_id']
+
+        self.assertNotEqual(run_id, second_run_id)
+        pass
+
+    def test_success_event_sequence(self):
+        self.mock_success_ticket()
+
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.ticket_orchestrator.run_loop_analysis("DEMO-142", self.allowed_tools, AgentConfig(Decimal("0.5"), 5, 3))
+            pass
+
+        print(self.ticket_orchestrator.results.execution_metrics)
+
+        records = captured.records
+
+        events = [
+            (
+                json.loads(record.getMessage())['level'],
+                json.loads(record.getMessage())['event'],
+            )
+            for record in records
+        ]
+
+        self.assertEqual(len(records), 12)
+        self.assertEqual(tuple(events), (
+            ('INFO', 'agent_started'),
+            ('INFO', 'llm_started'),
+            ('INFO', 'llm_completed'),
+            ('INFO', 'tool_started'),
+            ('INFO', 'tool_completed'),
+            ('INFO', 'llm_started'),
+            ('INFO', 'llm_completed'),
+            ('INFO', 'tool_started'),
+            ('INFO', 'tool_completed'),
+            ('INFO', 'llm_started'),
+            ('INFO', 'llm_completed'),
+            ('INFO', 'agent_completed')
+        ))
+
+    def test_budget_stop_is_logged(self):
+
+        with self.assertLogs("ai_agent", level="INFO") as captured:
+            self.mock_budget_exceed()
+            pass
+
+        records = captured.records
+
+        events = [
+            (
+                json.loads(record.getMessage())['level'],
+                json.loads(record.getMessage())['event'],
+            )
+            for record in records
+        ]
+
+        self.assertEqual(len(records), 7)
+        self.assertEqual(tuple(events), (
+            ('INFO', 'agent_started'),
+            ('INFO', 'llm_started'),
+            ('INFO', 'llm_completed'),
+            ('INFO', 'tool_started'),
+            ('INFO', 'tool_completed'),
+            ('INFO', 'llm_started'),
+            ('INFO', 'agent_stopped')
+        ))
+
+        print()
+        self.assertEqual(json.loads(records[6].getMessage())['infos']['stop_reason'], "budget_exceeded")
+        pass
+

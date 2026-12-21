@@ -7,7 +7,9 @@ from typing import Any
 from src.llm_client import LLMClientGenerateParameter
 from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
 from src.models import AppRunnerResult, ContextItem, ContextRole, OutputContract, StopReason, TicketAnalysis, ToolCall
+from src.ticket_orchestrator_looger import TicketOrchestratorLogger
 from src.tools.tools_registry import InvalidToolArguments, ToolEntity, ToolExecutionError, ToolsRegistry, InvalidTool
+
 
 @dataclass
 class AgentConfig:
@@ -22,23 +24,40 @@ class TicketOrchestrator:
     allowed_tools = ["get_ticket"]
     results: AppRunnerResult
     startTime: float = 0
+    log_enabled: bool = False
+    logs: TicketOrchestratorLogger
+    agent_stopped = False
 
     def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry):
-         self.llm_runner = llm_runner
-         self.tool_registry = tool_registry
-         pass
+        self.llm_runner = llm_runner
+        self.tool_registry = tool_registry
+        self.logs = TicketOrchestratorLogger()
+        pass
 
     def start(self):
         self.results = AppRunnerResult()
         self.startTime = perf_counter()
+        if (self.log_enabled):
+            self.logs = TicketOrchestratorLogger()
+            self.logs.agent_started()
+        pass
+
+    def stop(self, reason: StopReason):
+        if (self.log_enabled):
+            self.logs.agent_stopped(reason, self.results.to_final_log())
+        self.results.agent_stop(reason)
+        self.agent_stopped = True
         pass
 
     def end(self):
         end = perf_counter()
         self.results.set_duration_ms((end - self.startTime) * 1000)
+        if (self.agent_stopped == False and self.log_enabled):
+            self.logs.agent_completed(self.results.to_final_log())
         pass
 
     def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig) -> int:
+        self.log_enabled = True
         self.start()
 
         remain_llm_call = agent_config.max_llm_calls
@@ -52,7 +71,7 @@ class TicketOrchestrator:
         ])
 
         if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
-            self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+            self.stop(StopReason.DEADLINE_EXCEEDED)
             return 1
         
         if (0 != self._run_llm(LLMClientGenerateParameter(tools_list=self.tool_registry.get_schemas(allowed_tools), parallel_tool_calls=False, structured_type=TicketAnalysis), False, context_items, None, remain_budget)):
@@ -70,16 +89,16 @@ class TicketOrchestrator:
                 break
 
             if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
-                self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+                self.stop(StopReason.DEADLINE_EXCEEDED)
                 return 1
 
             if (self.results.get_count_tools_to_call() > 0):
                 if (remain_tool_call <= 0):
-                    self.results.agent_stop(StopReason.MAX_TOOL_EXECUTIONS)
+                    self.stop(StopReason.MAX_TOOL_EXECUTIONS)
                     return 1
 
                 if (self.results.get_count_tools_to_call() > 1):
-                    self.results.agent_stop(StopReason.TOO_MANY_TOOLS_REQUESTED)
+                    self.stop(StopReason.TOO_MANY_TOOLS_REQUESTED)
                     break
 
                 tools_output = self._run_tools(self.results.get_tools_to_call(), allowed_tools)
@@ -89,15 +108,15 @@ class TicketOrchestrator:
                 remain_tool_call -= 1
 
             if (remain_llm_call <= 0):
-                self.results.agent_stop(StopReason.MAX_LLM_CALLS)
+                self.stop(StopReason.MAX_LLM_CALLS)
                 return 1
 
             if (remain_budget <= Decimal("0")):
-                self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
+                self.stop(StopReason.BUDGET_EXCEEDED)
                 return 1
 
             if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):
-                self.results.agent_stop(StopReason.DEADLINE_EXCEEDED)
+                self.stop(StopReason.DEADLINE_EXCEEDED)
                 return 1
 
             if (0 != self._run_llm(LLMClientGenerateParameter(
@@ -124,7 +143,6 @@ class TicketOrchestrator:
         return result
 
     def _run_llm(self, params: LLMClientGenerateParameter, inputs: bool = False, context_items = None, tools_output: None | list[Any] = [], budget: Decimal = Decimal("0")):
-
         request_last_response = self.results.get_llm_result(params.last_response_id)
         execute_llm_parameters = LLMRunnerExecuteParameters(
             context_items if inputs == False else None,
@@ -135,23 +153,28 @@ class TicketOrchestrator:
             0 if request_last_response == None else (request_last_response.usage.total_token)
         )
 
+        call_nb = self.results.execution_metrics.llm_calls
+        if (self.log_enabled):
+            self.logs.llm_started(call_nb)
         result = self.llm_runner.execute(execute_llm_parameters)
 
         self.results.push_llm_result(self.llm_runner.get_results())
 
         if (self.results.last_llm_result().status == "budgetExceed"):
-            self.results.agent_stop(StopReason.BUDGET_EXCEEDED)
+            self.stop(StopReason.BUDGET_EXCEEDED)
             self.end()
             return 1
 
         if self.results.last_llm_result().status != "success":
-            self.results.agent_stop(StopReason.INCOMPLETE_RESPONSE)
+            self.stop(StopReason.INCOMPLETE_RESPONSE)
             self.end()
             return 1
 
         if result != 0:
             self.end()
 
+        if (self.log_enabled):
+            self.logs.llm_completed(call_nb, self.llm_runner.get_results().duration_ms, self.llm_runner.get_results().usage.total_token)
         return result
 
     def _run_tools(self, tools_to_call, allowed_tools: list[str] = []) -> list[Any] | None :
@@ -161,7 +184,7 @@ class TicketOrchestrator:
             if (tool_function.name not in allowed_tools):
                 sys.stderr.write("Unauthaurized tool requested: " + tool_function.name)
                 self.results.mark_error("Unauthaurized tool requested: " + tool_function.name, "UnautorizedTool")
-                self.results.agent_stop(StopReason.UNAUTHORIZED_TOOL)
+                self.stop(StopReason.UNAUTHORIZED_TOOL)
                 return None
 
             try :
@@ -169,13 +192,18 @@ class TicketOrchestrator:
                 tool_call = ToolCall(tool_function.name, parameters)
 
                 if self.results.get_tool_call_by_id(tool_call.id) != None:
-                    self.results.agent_stop(StopReason.DUPLICATE_TOOL_CALL)
+                    self.stop(StopReason.DUPLICATE_TOOL_CALL)
                     return None
+
+                if (self.log_enabled):
+                    self.logs.tool_started(tool_function.name)
 
                 start = perf_counter()
                 data: ToolEntity = self.tool_registry.resolve(tool_function.name, tool_function.parameters)
                 end = perf_counter()
 
+                if (self.log_enabled):
+                    self.logs.tool_completed(tool_function.name, (end - start) * 1000)
                 tool_call.set_results(data, (end - start) * 1000)
 
                 self.results.add_tool_call(tool_call)
@@ -186,31 +214,31 @@ class TicketOrchestrator:
                 })
 
             except TypeError as e:
-                self.results.agent_stop(StopReason.INVALID_TOOL_ARGUMENTS)
+                self.stop(StopReason.INVALID_TOOL_ARGUMENTS)
                 sys.stderr.write("Invalid parameters format for the tool: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("Invalid parameters format for the tool: " + tool_function.name, "TypeError")
                 return None
 
             except InvalidTool as e:
-                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                self.stop(StopReason.TOOL_EXECUTION_ERROR)
                 sys.stderr.write("Request uregistered tool: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("Request uregistered tool: " + tool_function.name, "InvalidTool")
                 return None
 
             except InvalidToolArguments as e:
-                self.results.agent_stop(StopReason.INVALID_TOOL_ARGUMENTS)
+                self.stop(StopReason.INVALID_TOOL_ARGUMENTS)
                 sys.stderr.write("Invalid parameters sent to tool: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("Invalid parameters sent to tool: " + tool_function.name, "InvalidToolArguments")
                 return None
 
             except ToolExecutionError as e:
-                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                self.stop(StopReason.TOOL_EXECUTION_ERROR)
                 sys.stderr.write("An error happend in: " + tool_function.name + " -> (" + str(e) + ")")
                 self.results.mark_error("An error happend in: " + tool_function.name, "ToolExecutionError")
                 return None
 
             except Exception as e:
-                self.results.agent_stop(StopReason.TOOL_EXECUTION_ERROR)
+                self.stop(StopReason.TOOL_EXECUTION_ERROR)
                 sys.stderr.write(repr(e))
                 self.results.mark_error("Error", repr(e))
                 return None

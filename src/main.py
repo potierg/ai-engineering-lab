@@ -61,6 +61,7 @@ class App:
 
     def run_loop_analysis(self, ticket_id: str) -> int:
         code = self.ticket_orchestrator.run_loop_analysis(ticket_id, ["get_ticket", "get_build_status"], AgentConfig(Decimal("0.5"), 5, 3))
+        # print(self.ticket_orchestrator.logs.to_json())
         self.print_results(self.ticket_orchestrator.get_json_results())
         return code
 
