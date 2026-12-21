@@ -29,12 +29,14 @@ class TicketOrchestrator:
     agent_stopped = False
 
     def __init__(self, llm_runner: LLMRunner, tool_registry: ToolsRegistry):
+        self.agent_stopped = True
         self.llm_runner = llm_runner
         self.tool_registry = tool_registry
-        self.logs = TicketOrchestratorLogger()
         pass
 
     def start(self):
+        self.logs = TicketOrchestratorLogger()
+        self.agent_stopped = False
         self.results = AppRunnerResult()
         self.startTime = perf_counter()
         if (self.log_enabled):

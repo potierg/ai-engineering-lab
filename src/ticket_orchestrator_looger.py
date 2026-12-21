@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from src.models import StopReason, _json_default
 import logging
 
-logging.basicConfig(format='%(asctime)s %(message)s', stream=sys.stderr, level=logging.INFO)
+logging.basicConfig(stream=sys.stderr, level=logging.INFO)
 logger = logging.getLogger("ai_agent")
 
 @dataclass
@@ -34,7 +34,11 @@ class TicketOrchestratorLog:
 
 class TicketOrchestratorLogger:
     run_id: uuid.UUID
-    logs: list[TicketOrchestratorLog] = []
+    logs: list[TicketOrchestratorLog]
+
+    def __init__(self):
+        self.logs = []
+        pass
 
     def _log(self, level: str, event: str, infos: Any = None):
         log = TicketOrchestratorLog(level, self.run_id, event, infos)
