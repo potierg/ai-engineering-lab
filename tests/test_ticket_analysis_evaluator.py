@@ -26,8 +26,8 @@ class TestTicketAnalysisEvaluator(unittest.TestCase):
         self.assertEqual(eval.passed, False)
         self.assertEqual(eval.score, 0.7)
         self.assertEqual(eval.critical_failure, False)
-
-        print(eval)
+        self.assertFalse(eval.criteria["category"].passed)
+        
         pass
 
     def test_affected_files_order_independent(self):
