@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from src.budget_manager import BudgetManager
+from src.dataset_loader import DatasetLoader
 from src.llm_client import LLMClientGenerateParameter
 from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig, OutputContract
 from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
@@ -181,6 +182,13 @@ if __name__ == "__main__":
         prompt = sys.argv[2];
         result = app.execute_prompt(prompt)
         sys.exit(result)
+
+    if (scenario == "dataset" and len(sys.argv) > 2):
+        file = sys.argv[2];
+        dataset_loader = DatasetLoader()
+        dataset = dataset_loader.load_file(file)
+        print(dataset)
+        sys.exit(0)
 
     sys.stderr.write("Scenario inconnu")
     sys.exit(1)
