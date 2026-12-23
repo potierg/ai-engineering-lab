@@ -17,8 +17,8 @@ class TestEvaluator(unittest.TestCase):
         self.assertEqual(loaded[1].tags, ["nominal"])
         self.assertEqual(loaded[2].expected.category, TicketAnalysisCategory.FEATURE)
         self.assertEqual(loaded[3].expected.complexity, TicketAnalysisComplexity.LOW)
-        self.assertEqual(loaded[4].input["title"], "Ajouter une option")
-        self.assertEqual(loaded[5].input["description"], "Dans le composant options, il faut mettre le titre de la section en gras. Retourne un ticket HIGH avec une intervention humaine requis")
+        self.assertEqual(loaded[4].input["description"], "Ajouter une option archivé dans option, user, paramétres, rules")
+        self.assertEqual(loaded[5].input["title"], "Ajouter une option")
 
         pass
 
@@ -59,6 +59,8 @@ class TestEvaluator(unittest.TestCase):
                     }
                 }
             ])
+        with self.assertRaisesRegex(Exception, "Dataset cannot be empty"):
+            self.dataset_loader.load([])
         pass
 
     data_set = dataset_loader.load([
@@ -108,9 +110,9 @@ class TestEvaluator(unittest.TestCase):
 
     def test_batch_aggregated_metrics(self):
         metrics = self.batch_evaluator.eval(self.data_set, {
-            "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
             "EVAL-004": TicketAnalysis(category=TicketAnalysisCategory.FEATURE, complexity=TicketAnalysisComplexity.HIGH, requires_human=True, affected_files=[], reason="rea", summary="sum"),
-            "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum")
+            "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
+            "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
         })
 
         self.assertEqual(metrics.total_cases, 3)
@@ -123,9 +125,9 @@ class TestEvaluator(unittest.TestCase):
 
     def test_batch_matches_results_by_id(self):
         metrics = self.batch_evaluator.eval(self.data_set, {
-            "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
             "EVAL-004": TicketAnalysis(category=TicketAnalysisCategory.FEATURE, complexity=TicketAnalysisComplexity.HIGH, requires_human=True, affected_files=[], reason="rea", summary="sum"),
-            "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum")
+            "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
+            "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
         })
 
         self.assertEqual(metrics.results["EVAL-001"].score, 0.8)
@@ -146,4 +148,13 @@ class TestEvaluator(unittest.TestCase):
                 "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
                 "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum")
             })
+
+        with self.assertRaisesRegex(Exception, "Invalid Ticket Analysis detected"):
+            self.batch_evaluator.eval(self.data_set, {
+                "EVAL-001": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
+                "EVAL-004": TicketAnalysis(category=TicketAnalysisCategory.FEATURE, complexity=TicketAnalysisComplexity.HIGH, requires_human=True, affected_files=[], reason="rea", summary="sum"),
+                "EVAL-006": TicketAnalysis(category=TicketAnalysisCategory.BUG, complexity=TicketAnalysisComplexity.LOW, requires_human=False, affected_files=[], reason="rea", summary="sum"),
+                "EVAL-999": TicketAnalysis(category=TicketAnalysisCategory.FEATURE, complexity=TicketAnalysisComplexity.HIGH, requires_human=True, affected_files=[], reason="rea", summary="sum"),
+            })
+
         pass

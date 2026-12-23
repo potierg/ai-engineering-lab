@@ -31,7 +31,11 @@ class DatasetEvaluation:
 
 
 class BatchEvaluator:
-    ticket_evaluator = TicketAnalysisEvaluator()
+    ticket_evaluator: TicketAnalysisEvaluator
+
+    def __init__(self):
+        self.ticket_evaluator = TicketAnalysisEvaluator()
+        
 
     def set_threshold(self, threshold: float):
         self.ticket_evaluator.threshold = threshold
@@ -40,6 +44,16 @@ class BatchEvaluator:
         evaluation = DatasetEvaluation(results={})
         results = {}
         total_score = 0
+
+        dataset_ids = []
+        for one_dataset in dataset:
+            if (one_dataset.id not in tickets.keys()):
+                raise Exception("Missing Ticket Analysis for id:" + one_dataset.id)
+
+            dataset_ids.append(one_dataset.id)
+
+        if (set(tickets.keys()) != set(dataset_ids)):
+            raise Exception("Invalid Ticket Analysis detected")
 
         for one_dataset in dataset:
             if (one_dataset.id not in tickets.keys()):

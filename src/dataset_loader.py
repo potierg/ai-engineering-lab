@@ -1,8 +1,7 @@
-from src.batch_evaluator import Dataset
+from src.batch_evaluator import Dataset, DatasetTag
 import json
 
 from src.models import TicketAnalysis, TicketAnalysisCategory, TicketAnalysisComplexity
-
 
 class DatasetLoader:
 
@@ -18,6 +17,9 @@ class DatasetLoader:
     def load(self, raw_dataset):
         uniq_ids = list([])
         dataset: list[Dataset] = list([])
+
+        if (len(raw_dataset) == 0):
+            raise Exception("Dataset cannot be empty")
 
         for data in raw_dataset:
             if ("id" not in data.keys()):
@@ -51,10 +53,14 @@ class DatasetLoader:
             except Exception as e:
                 raise Exception("Invalid expected format")
 
+            tags = []
+            for tag in data["tags"]:
+                tags.append(DatasetTag(tag))
+
             one_data_set = Dataset(id=data["id"], input={
                 "title": data["input"]["title"],
                 "description": data["input"]["description"]
-            }, expected=expected, tags=data["tags"])
+            }, expected=expected, tags=tags)
 
             dataset.append(one_data_set)
 
