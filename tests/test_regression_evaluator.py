@@ -70,12 +70,28 @@ class TestRegressionEvaluator(unittest.TestCase):
 
     def test_regressed_case_detected(self):
         regression_evaluator = RegressionEvaluator(RegressionPolicy())
-        baseline = self._evaluation({"001": self._case(0.9, True)}, mean_score=0.9, acceptance_rate=1.0)
-        candidate = self._evaluation({"001": self._case(0.7, False)}, mean_score=0.7, acceptance_rate=0.0)
+        baseline = self._evaluation(
+            {
+                "001": self._case(0.9, True),
+                "002": self._case(0.7, False),
+            },
+            mean_score=0.8,
+            acceptance_rate=0.5,
+        )
+        candidate = self._evaluation(
+            {
+                "001": self._case(0.7, False),
+                "002": self._case(0.9, True),
+            },
+            mean_score=0.8,
+            acceptance_rate=0.5,
+        )
 
         result = regression_evaluator.eval(baseline, candidate)
 
         self.assertEqual(result.regressed_cases, ["001"])
+        self.assertEqual(result.improved_cases, ["002"])
+        self.assertEqual(result.acceptance_rate_delta, 0)
         self.assertFalse(result.passed)
         self.assertIn("REGRESSED_CASES_EXCEEDED", result.violations)
 
@@ -85,26 +101,51 @@ class TestRegressionEvaluator(unittest.TestCase):
             {
                 "001": self._case(0.6, False),
                 "002": self._case(0.9, True),
+                "003": self._case(0.6, False),
             },
-            mean_score=0.75,
-            acceptance_rate=0.5,
+            mean_score=0.7,
+            acceptance_rate=1 / 3,
         )
         candidate = self._evaluation(
             {
                 "001": self._case(0.9, True),
-                "002": self._case(0.2, False, critical_failure=True),
+                "002": self._case(0.7, False, critical_failure=True),
+                "003": self._case(0.9, True),
             },
-            mean_score=0.55,
-            acceptance_rate=0.5,
+            mean_score=(0.9 + 0.7 + 0.9) / 3,
+            acceptance_rate=2 / 3,
             critical_failures=1,
         )
 
         result = regression_evaluator.eval(baseline, candidate)
 
-        self.assertEqual(result.improved_cases, ["001"])
+        self.assertEqual(set(result.improved_cases), {"001", "003"})
         self.assertEqual(result.new_critical_cases, ["002"])
+        self.assertGreater(result.mean_score_delta, 0)
+        self.assertGreater(result.acceptance_rate_delta, 0)
         self.assertFalse(result.passed)
         self.assertIn("CRITICAL_FAILURES_EXCEEDED", result.violations)
+
+    def test_critical_regression_appears_in_both_lists(self):
+        regression_evaluator = RegressionEvaluator(RegressionPolicy())
+        baseline = self._evaluation(
+            {"001": self._case(0.9, True)},
+            mean_score=0.9,
+            acceptance_rate=1.0,
+            critical_failures=0,
+        )
+        candidate = self._evaluation(
+            {"001": self._case(0.2, False, critical_failure=True)},
+            mean_score=0.2,
+            acceptance_rate=0.0,
+            critical_failures=1,
+        )
+
+        result = regression_evaluator.eval(baseline, candidate)
+
+        self.assertEqual(result.regressed_cases, ["001"])
+        self.assertEqual(result.new_critical_cases, ["001"])
+        self.assertEqual(result.critical_failures_delta, 1)
 
     def test_mismatched_dataset_ids_rejected(self):
         regression_evaluator = RegressionEvaluator(RegressionPolicy())

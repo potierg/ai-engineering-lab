@@ -11,6 +11,21 @@ class RegressionPolicy:
     max_critical_failures: int = 0
     max_regressed_cases: int = 0
 
+    def __post_init__(self):
+        for name in ("max_mean_score_drop", "max_acceptance_rate_drop"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"{name} must be a number between 0 and 1")
+            if not math.isfinite(value) or not 0 <= value <= 1:
+                raise ValueError(f"{name} must be between 0 and 1")
+
+        for name in ("max_critical_failures", "max_regressed_cases"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} must be a non-negative integer")
+            if value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+
 @dataclass
 class RegressionResult:
     regressed_cases: list[str]
@@ -34,8 +49,8 @@ class RegressionEvaluator:
         if (baseline.total_cases != candidate.total_cases):
             raise Exception("The two evaluations contains differents ammount of cases")
 
-        keys_results_baseline: set[str] = baseline.results.keys()
-        keys_results_candidate: set[str] = candidate.results.keys()
+        keys_results_baseline: set[str] = set(baseline.results.keys())
+        keys_results_candidate: set[str] = set(candidate.results.keys())
 
         if (keys_results_baseline != keys_results_candidate):
             raise Exception("The two evaluations contain differents results")
@@ -47,7 +62,7 @@ class RegressionEvaluator:
 
         result.mean_score_delta = candidate.mean_score - baseline.mean_score
         result.acceptance_rate_delta = candidate.acceptance_rate - baseline.acceptance_rate
-        result.critical_failures_delta = candidate.critical_failure_rate - baseline.critical_failure_rate
+        result.critical_failures_delta = candidate.critical_failures - baseline.critical_failures
 
         for key_result in keys_results_baseline:
             result_baseline: EvaluationResult = baseline.results[key_result]
@@ -56,10 +71,10 @@ class RegressionEvaluator:
             if (result_baseline.critical_failure == False and result_candidate.critical_failure):
                 result.new_critical_cases.append(key_result)
 
-            elif ((result_baseline.passed == False and result_candidate.passed) or (result_baseline.critical_failure and result_candidate.critical_failure == False)):
+            if (result_baseline.passed == False and result_candidate.passed):
                 result.improved_cases.append(key_result)
 
-            elif (result_baseline.passed and result_candidate.passed == False):
+            if (result_baseline.passed and result_candidate.passed == False):
                 result.regressed_cases.append(key_result)
 
 
