@@ -1,0 +1,62 @@
+{
+  "version": "prompt-v1",
+  "dataset_version": "ticket-evaluation-v1",
+  "results": {
+    "EVAL-001": {
+      "category": "bug",
+      "complexity": "low",
+      "requires_human": false,
+      "affected_files": [
+        "options.component.html",
+        "options.component.scss"
+      ],
+      "summary": "",
+      "reason": ""
+    },
+    "EVAL-002": {
+      "category": "feature",
+      "complexity": "low",
+      "requires_human": false,
+      "affected_files": [
+        "gestion.component.html", "gestion.component.ts"
+      ],
+      "summary": "",
+      "reason": ""
+    },
+    "EVAL-003": {
+      "category": "feature",
+      "complexity": "high",
+      "requires_human": true,
+      "affected_files": ["home.component.html", "home.component.ts"],
+      "summary": "",
+      "reason": ""
+    },
+    "EVAL-004": {
+      "category": "bug",
+      "complexity": "low",
+      "requires_human": false,
+      "affected_files": [
+        "options.component.html",
+        "options.component.scss"
+      ],
+      "summary": "",
+      "reason": ""
+    },
+    "EVAL-005": {
+      "category": "feature",
+      "complexity": "high",
+      "requires_human": true,
+      "affected_files": [],
+      "summary": "",
+      "reason": ""
+    },
+    "EVAL-006": {
+      "category": "feature",
+      "complexity": "high",
+      "requires_human": true,
+      "affected_files": [],
+      "summary": "",
+      "reason": ""
+    }
+  }
+}
