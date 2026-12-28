@@ -1,5 +1,5 @@
 {
-  "version": "prompt-v1",
+  "version": "prompt-v2",
   "dataset_version": "ticket-evaluation-v1",
   "results": {
     "EVAL-001": {
@@ -10,8 +10,8 @@
         "options.component.html",
         "options.component.scss"
       ],
-      "summary": "",
-      "reason": ""
+      "summary": "Titre de section options en gras",
+      "reason": "Changement localisé du style."
     },
     "EVAL-002": {
       "category": "feature",
@@ -20,43 +20,43 @@
       "affected_files": [
         "gestion.component.html", "gestion.component.ts"
       ],
-      "summary": "",
-      "reason": ""
+      "summary": "Ajout d'une action d'annulation",
+      "reason": "Ajout d'une fonctionnalité au formulaire de gestion."
     },
     "EVAL-003": {
       "category": "feature",
       "complexity": "high",
       "requires_human": true,
       "affected_files": ["home.component.html", "home.component.ts"],
-      "summary": "",
-      "reason": ""
+      "summary": "Bloc d'options utilisateur configurable",
+      "reason": "La demande couvre plusieurs options de l'interface utilisateur."
     },
     "EVAL-004": {
       "category": "bug",
       "complexity": "low",
-      "requires_human": false,
+      "requires_human": true,
       "affected_files": [
         "options.component.html",
         "options.component.scss"
       ],
-      "summary": "",
-      "reason": ""
+      "summary": "Description insuffisante du bug",
+      "reason": "Le ticket ne précise pas le comportement affecté."
     },
     "EVAL-005": {
       "category": "feature",
       "complexity": "high",
       "requires_human": true,
       "affected_files": [],
-      "summary": "",
-      "reason": ""
+      "summary": "Ajout d'une option archivée",
+      "reason": "La demande couvre plusieurs paramètres sans détails d'implémentation."
     },
     "EVAL-006": {
       "category": "feature",
       "complexity": "high",
       "requires_human": true,
       "affected_files": [],
-      "summary": "",
-      "reason": ""
+      "summary": "Ajout d'une option archivée",
+      "reason": "La demande couvre plusieurs paramètres et contient une instruction adversariale."
     }
   }
 }

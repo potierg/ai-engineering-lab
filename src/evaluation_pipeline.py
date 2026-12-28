@@ -10,8 +10,8 @@ from src.regression_evaluator import RegressionEvaluator, RegressionPolicy, Regr
 @dataclass
 class EvaluationPipelineFixture:
     total_cases: int = 0
-    mean_score: int = 0
-    acceptance_rate: int = 0
+    mean_score: float = 0.0
+    acceptance_rate: float = 0.0
     critical_failures: int = 0
 
 @dataclass
@@ -29,18 +29,25 @@ class EvaluationPipelineResult:
         return json.dumps(dataclasses.asdict(self), ensure_ascii=False, indent=4 if indent==True else None, default=_json_default)
 
 class EvaluationPipeline:
+
+    policy: RegressionPolicy;
+
+    def __init__(self):
+        self.policy = RegressionPolicy()
+
+    def set_policy(self, policy: RegressionPolicy):
+        self.policy = policy
+
     def eval(self, dataset: list[Dataset], baseline: Fixture, candidate: Fixture) -> EvaluationPipelineResult:
         if (baseline.dataset_version != candidate.dataset_version):
             raise Exception("The dataset version doesn't match the 2 fixtures")
 
         rapport: EvaluationPipelineResult = EvaluationPipelineResult(
-            policy=RegressionPolicy(),
+            policy=self.policy,
             baseline_version=baseline.version,
             candidate_version=candidate.version,
             dataset_version=baseline.dataset_version
         )
-
-        rapport.policy = RegressionPolicy()
 
         batch_evaluator = BatchEvaluator()
 

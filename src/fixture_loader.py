@@ -42,21 +42,11 @@ class FixtureLoader:
             if not isinstance(raw_result, dict):
                 raise ValueError(f"Fixture result '{result_id}' must be a JSON object")
 
-            # Summary and reason are not part of the evaluation score. Fixtures
-            # may leave them empty, while TicketAnalysis requires non-empty text.
-            summary = raw_result.get("summary")
-            reason = raw_result.get("reason")
-            if not isinstance(summary, str) or not isinstance(reason, str):
-                raise ValueError(f"Fixture result '{result_id}' must contain string summary and reason fields")
-
-            validated_data = {**raw_result, "summary": summary or "not evaluated", "reason": reason or "not evaluated"}
             try:
-                analysis = TicketAnalysis.model_validate(validated_data)
+                analysis = TicketAnalysis.model_validate(raw_result)
             except ValidationError as exc:
                 raise ValueError(f"Invalid fixture result '{result_id}': {exc}") from exc
 
-            if not summary or not reason:
-                analysis = analysis.model_copy(update={"summary": summary, "reason": reason})
             results[result_id] = analysis
 
         return Fixture(

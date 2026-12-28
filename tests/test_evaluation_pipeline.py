@@ -7,8 +7,9 @@ from pathlib import Path
 
 from src.batch_evaluator import Dataset
 from src.evaluation_pipeline import EvaluationPipeline
-from src.fixture_loader import Fixture
+from src.fixture_loader import Fixture, FixtureLoader
 from src.models import TicketAnalysis, TicketAnalysisCategory, TicketAnalysisComplexity
+from src.regression_evaluator import RegressionPolicy
 
 
 class TestEvaluationPipeline(unittest.TestCase):
@@ -160,6 +161,37 @@ class TestEvaluationPipeline(unittest.TestCase):
 
         with self.assertRaisesRegex(Exception, "dataset version doesn't match"):
             EvaluationPipeline().eval(self.dataset, self.baseline, candidate)
+
+    def test_invalid_fixture_rejected(self):
+        raw_fixture = self._fixture_dict("prompt-v1", self.baseline_result)
+        raw_fixture["results"]["EVAL-001"]["summary"] = ""
+
+        with self.assertRaisesRegex(ValueError, "Invalid fixture result 'EVAL-001'"):
+            FixtureLoader().load(raw_fixture)
+
+    def test_custom_regression_policy_is_used(self):
+        custom_policy = RegressionPolicy(
+            max_mean_score_drop=1.0,
+            max_acceptance_rate_drop=1.0,
+            max_critical_failures=1,
+            max_regressed_cases=1,
+        )
+        pipeline = EvaluationPipeline()
+        pipeline.set_policy(custom_policy)
+
+        report = pipeline.eval(
+            self.dataset,
+            self.baseline,
+            Fixture(
+                version="prompt-v2",
+                dataset_version="ticket-evaluation-v1",
+                results={"EVAL-001": self.bad_candidate_result},
+            ),
+        )
+
+        self.assertEqual(report.policy, custom_policy)
+        self.assertTrue(report.regression.passed)
+        self.assertEqual(report.regression.violations, [])
 
     def test_cli_success(self):
         with tempfile.TemporaryDirectory() as temp_dir:
