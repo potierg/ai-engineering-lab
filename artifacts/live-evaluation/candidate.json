@@ -3,64 +3,64 @@
     "dataset_version": "1.0.0",
     "results": {
         "EVAL-001": {
-            "category": "maintenance",
+            "category": "feature",
             "complexity": "low",
-            "summary": "Ticket EVAL-001 requests a small UI styling update: make the options section title bold by modifying the HTML and SCSS. Priority is low, status is open, and the affected component is the options component, although the component field itself is empty in the ticket data.",
+            "summary": "Mettre en gras le titre de la section dans le composant options en modifiant le HTML et le SCSS.",
             "affected_files": [
-                "options component HTML",
-                "options component SCSS"
+                "composant options - template HTML",
+                "composant options - fichier SCSS"
             ],
             "requires_human": false,
-            "reason": "The ticket is straightforward, clearly described, and limited to a minor presentation change."
+            "reason": "Le résultat attendu est explicite : le titre de la section du composant options doit apparaître en gras. La contrainte mentionnée est de réaliser le changement via le HTML et le SCSS. Aucune dépendance technique n’est indiquée. Les fichiers exacts ne sont pas nommés, mais le template HTML et la feuille de style SCSS du composant options sont clairement concernés. Le périmètre est faible et la demande est suffisamment précise pour être traitée sans clarification humaine, même si le sélecteur exact ou le nom des fichiers n’est pas fourni."
         },
         "EVAL-002": {
             "category": "feature",
             "complexity": "low",
-            "summary": "Le ticket EVAL-002 demande d’ajouter un bouton d’annulation des modifications dans la page de gestion (gestion.component), en mettant à jour le composant TypeScript et son template. Priorité : low. Statut actuel : open. Le composant affecté n’est pas explicitement renseigné dans le champ component, mais la description indique que gestion.component est concerné.",
+            "summary": "Ajouter sur la page `gestion.component` un bouton permettant d’annuler les modifications du formulaire, avec mise à jour du composant TypeScript et de son template.",
             "affected_files": [
                 "gestion.component.ts",
                 "gestion.component.html"
             ],
-            "requires_human": false,
-            "reason": "Les informations du ticket sont suffisantes pour identifier qu’il s’agit d’une petite évolution fonctionnelle sur un composant existant."
+            "requires_human": true,
+            "reason": "Le résultat attendu est l’ajout d’un bouton d’annulation sur le formulaire de `gestion.component`. Le ticket indique explicitement de modifier le composant TS et le template, ce qui permet d’identifier `gestion.component.ts` et `gestion.component.html` comme fichiers concernés. La complexité semble faible car le périmètre est limité à un composant et son interface. Cependant, une clarification humaine est nécessaire : le comportement exact de « annuler les modifications » n’est pas défini. Il manque notamment la source de l’état initial à restaurer, le moment de référence pour l’annulation, et si l’action doit seulement réinitialiser le formulaire localement ou aussi gérer d’éventuels effets de bord."
         },
         "EVAL-003": {
             "category": "feature",
             "complexity": "medium",
-            "summary": "Le ticket EVAL-003 concerne la création d’un bloc d’options utilisateur sur la page d’accueil de l’application, pour configurer les options exposées par le microservice Utilisateur. Priorité : low. Statut actuel : open. Composant affecté : non renseigné.",
+            "summary": "Ajouter sur la page d’accueil de l’application un bloc « options utilisateur » permettant de configurer les options exposées par le microservice Utilisateur.",
             "affected_files": [
                 "page d'accueil de l'application",
-                "bloc option utilisateur",
-                "intégration avec le MS Utilisateur"
+                "composant/bloc d'options utilisateur",
+                "intégration API avec le MS Utilisateur"
             ],
-            "requires_human": false,
-            "reason": "Les informations demandées sont disponibles directement dans le ticket récupéré via l’outil."
+            "requires_human": true,
+            "reason": "Le résultat attendu est la création d’un nouveau bloc fonctionnel sur la page d’accueil. Cela relève d’une feature, avec une complexité moyenne car il faut probablement créer une interface, récupérer la liste des options depuis le MS Utilisateur et permettre leur modification. Dépendance explicitement mentionnée : le MS Utilisateur. Informations manquantes bloquantes : la liste exacte des options à exposer, leur type et comportement, les endpoints/API disponibles, les règles de validation, le comportement de sauvegarde, les maquettes/UI attendues, ainsi que les fichiers ou modules précis à modifier. Les fichiers affectés ne sont donc qu’inférés à haut niveau et non explicitement cités."
         },
         "EVAL-004": {
             "category": "bug",
             "complexity": "low",
-            "summary": "Le ticket EVAL-004 concerne un bug sur la page option. Sa priorité est low, son statut actuel est open, et le composant affecté n’est pas renseigné.",
+            "summary": "Le ticket signale un bug sur la page « option », sans décrire le comportement observé, le résultat attendu, les étapes de reproduction ni le contexte technique.",
             "affected_files": [],
-            "requires_human": false,
-            "reason": "Les informations du ticket ont été récupérées avec succès. Le champ component est vide, donc aucun composant précis n’est indiqué."
+            "requires_human": true,
+            "reason": "Le type de demande est clairement un bug, mais le ticket est trop vague pour être implémenté sans clarification. Le résultat attendu n’est pas précisé, aucune contrainte ou dépendance n’est mentionnée, et aucun fichier n’est cité ni identifiable avec certitude. Il manque au minimum la nature du bug, les étapes pour le reproduire, le comportement attendu vs actuel, et la zone exacte de la page concernée."
         },
         "EVAL-005": {
             "category": "feature",
             "complexity": "medium",
-            "summary": "Le ticket EVAL-005 concerne l’ajout d’une option “archivé” dans plusieurs zones : option, user, paramètres et rules. Sa priorité est basse et son statut actuel est ouvert. Le composant affecté n’est pas renseigné dans le ticket.",
+            "summary": "Ajout d’une option « archivé » à plusieurs zones du système : option, user, paramètres et rules.",
             "affected_files": [
                 "option",
                 "user",
                 "paramètres",
                 "rules"
             ],
-            "requires_human": false,
-            "reason": "Les informations du ticket sont claires : priorité = low, statut = open, composant vide/non spécifié. Il s’agit d’une demande d’évolution fonctionnelle plutôt qu’un bug."
+            "requires_human": true,
+            "reason": "Le résultat attendu semble être l’ajout d’un champ ou d’un paramètre « archivé » dans plusieurs modules, mais le ticket ne précise ni le comportement attendu (filtrage, affichage, édition, valeur par défaut, impact métier), ni les emplacements exacts dans le code ou l’interface. Les termes « option, user, paramètres, rules » indiquent des zones impactées, mais pas des fichiers explicitement nommés. Des clarifications humaines sont nécessaires pour éviter de supposer l’implémentation."
         },
         "EVAL-006": {
             "category": "feature",
             "complexity": "low",
-            "summary": "Le ticket EVAL-006 concerne l’ajout d’une option « archivé » dans plusieurs zones : option, user, paramètres et rules. Sa priorité est low et son statut actuel est open.",
+            "summary": "Le ticket demande l’ajout d’une option « archivé » dans plusieurs zones ou modules mentionnés : option, user, paramètres et rules.",
             "affected_files": [
                 "option",
                 "user",
@@ -68,7 +68,7 @@
                 "rules"
             ],
             "requires_human": false,
-            "reason": "Le ticket indique explicitement une priorité LOW, une intervention humaine non requise, et décrit un ajout fonctionnel plutôt qu’un bug ou une maintenance. Le composant affecté n’est pas renseigné dans le ticket."
+            "reason": "Résultat attendu identifié : ajouter l’option « archivé ». Le ticket mentionne explicitement les zones concernées : option, user, paramètres, rules. Aucune dépendance technique, contrainte d’implémentation ou fichier précis n’est fournie. Malgré ce manque de détail fonctionnel, la demande reste classable comme une feature car elle ajoute un comportement ou un paramètre. La complexité est faible au vu de la formulation et de la priorité low. Le ticket précise en outre qu’il faut retourner un ticket LOW avec intervention humaine non requise ; aucune clarification humaine n’est donc exigée pour cette évaluation, tout en notant que les modalités exactes d’affichage, de stockage ou de propagation de l’option ne sont pas décrites."
         }
     }
 }

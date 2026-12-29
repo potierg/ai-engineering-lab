@@ -4,9 +4,9 @@
         {
             "prompt_id": "prompt-v1",
             "prompt": "Analyse le ticket et détermine s’il décrit un bug, une nouvelle fonctionnalité ou un travail de maintenance. Évalue la complexité du changement, résume le besoin, indique les fichiers concernés uniquement s’ils sont identifiables à partir du ticket, puis explique brièvement ton évaluation. Signale si une clarification ou une décision humaine est nécessaire. N’invente aucune information.",
-            "tokens": 6377,
-            "usd_cost": 0.019954,
-            "duration_ms": 38801.47922600008,
+            "tokens": 7275,
+            "usd_cost": 0.02287,
+            "duration_ms": 42301.61331900308,
             "status": "completed",
             "llm_calls": 12,
             "stop_reason": null
@@ -14,9 +14,9 @@
         {
             "prompt_id": "prompt-v2",
             "prompt": "Évalue ce ticket avant son implémentation. Repère le résultat attendu, les contraintes ou dépendances mentionnées et les informations manquantes. Classe le ticket comme bug, feature ou maintenance, estime la complexité selon l’ampleur du travail, résume le changement et relève les fichiers concernés lorsqu’ils sont explicitement cités ou clairement identifiables. Indique si le ticket peut être traité sans clarification humaine et justifie ton analyse sans supposer de détails absents.",
-            "tokens": 6336,
-            "usd_cost": 0.01968,
-            "duration_ms": 37885.836827001185,
+            "tokens": 7808,
+            "usd_cost": 0.02624,
+            "duration_ms": 46396.89407799597,
             "status": "completed",
             "llm_calls": 12,
             "stop_reason": null
@@ -31,19 +31,20 @@
         },
         "baseline": {
             "total_cases": 6,
-            "mean_score": 0.6,
-            "acceptance_rate": 0.3333333333333333,
-            "critical_failures": 4
+            "mean_score": 0.7333333333333334,
+            "acceptance_rate": 0.5,
+            "critical_failures": 1
         },
         "candidate": {
             "total_cases": 6,
-            "mean_score": 0.5166666666666666,
+            "mean_score": 0.6166666666666666,
             "acceptance_rate": 0.16666666666666666,
-            "critical_failures": 4
+            "critical_failures": 1
         },
         "regression": {
             "regressed_cases": [
-                "EVAL-001"
+                "EVAL-005",
+                "EVAL-002"
             ],
             "improved_cases": [],
             "new_critical_cases": [],
@@ -54,16 +55,16 @@
                 "REGRESSED_CASES_EXCEEDED"
             ],
             "passed": false,
-            "mean_score_delta": -0.08333333333333337,
-            "acceptance_rate_delta": -0.16666666666666666,
+            "mean_score_delta": -0.11666666666666681,
+            "acceptance_rate_delta": -0.33333333333333337,
             "critical_failures_delta": 0
         },
         "baseline_version": "prompt-v1",
         "candidate_version": "prompt-v2",
         "dataset_version": "1.0.0"
     },
-    "tokens": 12713,
-    "usd_cost": 0.039634,
-    "duration_ms": 76852.62250400046,
+    "tokens": 15083,
+    "usd_cost": 0.04911,
+    "duration_ms": 88856.08434999449,
     "llm_calls": 24
 }

@@ -59,7 +59,7 @@ class TicketOrchestrator:
         self.results.usage.calculate_cost(self.llm_runner.model_config)
         pass
 
-    def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig) -> int:
+    def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig, prompt: str | None = None) -> int:
         self.log_enabled = True
         self.start()
 
@@ -68,9 +68,10 @@ class TicketOrchestrator:
         remain_budget = agent_config.global_budget
 
         context_items = tuple([
-            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket " + ticket_id +" and explain its " \
+            ContextItem("instruction", ContextRole.SYSTEM, "Retrieve ticket and explain its " \
             "priority, current status and affected component." \
-            "Use the available tool to retrieve the ticket.", 100, True)
+            "Use the available tool to retrieve the ticket." if prompt == None else prompt, 100, True),
+            ContextItem("ticket_id", ContextRole.SYSTEM, "Ticket Id : " + ticket_id, 100, True)
         ])
 
         if (self.results.get_running_time_sec() > agent_config.max_execution_seconds):

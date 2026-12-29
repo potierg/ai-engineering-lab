@@ -44,6 +44,8 @@ class LiveEvaluationCampaign:
     model: ModelConfig
     dataset: Dataset
     max_cost: int
+    max_llm_call: int
+    max_duration_sec: int
 
 @dataclass
 class LiveEvaluationCampaignOutput:
@@ -84,6 +86,8 @@ class LiveEvaluationRunner:
         ticket_tools = TicketTools()
         ticket_tools.tickets_list = self._init_tickets_list(campaign.dataset)
 
+        print(ticket_tools.tickets_list)
+
         tool_registry.register(ticket_tools.get_ticket_definition())
         self.ticket_orchestrator = TicketOrchestrator(runner, tool_registry)
 
@@ -93,22 +97,30 @@ class LiveEvaluationRunner:
         self._init_runner(campaign, input)
 
         budget_remaining: Decimal = campaign.max_cost
+        llm_call_remaining: int = campaign.max_llm_call
+        time_sec_remaining: int = campaign.max_duration_sec
 
         baseline, baseline_report = self._generate_fixture(
             dataset=campaign.dataset,
             prompt_id=input.baseline_prompt["id"],
             prompt=input.baseline_prompt["prompt"],
             output_file=input.output_dir_path + "/baseline.json",
-            budget_remaining=budget_remaining
+            budget_remaining=budget_remaining,
+            llm_call_remaining=llm_call_remaining,
+            time_sec_remaining=time_sec_remaining
         )
         budget_remaining -= baseline_report.usd_cost
+        llm_call_remaining -= baseline_report.llm_calls
+        time_sec_remaining -= int(baseline_report.duration_ms / 1000)
 
         candidate, candidate_report = self._generate_fixture(
             dataset=campaign.dataset,
             prompt_id=input.candidate_prompt["id"],
             prompt=input.candidate_prompt["prompt"],
             output_file=input.output_dir_path + "/candidate.json",
-            budget_remaining=budget_remaining
+            budget_remaining=budget_remaining,
+            llm_call_remaining=llm_call_remaining,
+            time_sec_remaining=time_sec_remaining
         )
 
         end = perf_counter()
@@ -132,7 +144,7 @@ class LiveEvaluationRunner:
 
         return campaign_output
 
-    def _generate_fixture(self, dataset: Dataset, prompt_id: str, prompt: str, output_file: str, budget_remaining: Decimal) -> tuple[Fixture, LiveEvaluationReport]:
+    def _generate_fixture(self, dataset: Dataset, prompt_id: str, prompt: str, output_file: str, budget_remaining: Decimal, llm_call_remaining: int, time_sec_remaining: int) -> tuple[Fixture, LiveEvaluationReport]:
         live_eval_results: Fixture = Fixture(version=prompt_id, dataset_version=dataset.version, results={})
         total_cost: Decimal = Decimal("0")
         tokens: int = 0
@@ -146,11 +158,11 @@ class LiveEvaluationRunner:
             responseCode = self.ticket_orchestrator.run_loop_analysis(
                 ticket_id=one_data.id,
                 allowed_tools=["get_ticket"],
-                agent_config=AgentConfig(budget_remaining, 3, 2, 60)
+                agent_config=AgentConfig(budget_remaining, llm_call_remaining, 2, time_sec_remaining),
+                prompt=prompt
             )
             if (responseCode != 0):
                 stop_reason = self.ticket_orchestrator.get_results().error.cause
-                llm_calls += self.ticket_orchestrator.get_results().execution_metrics.llm_calls
                 status = "incomplete"
                 continue
 

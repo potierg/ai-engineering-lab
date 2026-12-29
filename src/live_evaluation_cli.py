@@ -54,6 +54,8 @@ def run(dataset_path: str, baseline_prompt_id: str, candidate_prompt_id: str, ou
             model=ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10")),
             dataset=dataset,
             max_cost=max_cost,
+            max_llm_call=36,
+            max_duration_sec=180
         ),
         LiveEvaluationRunInput(
             baseline_prompt={

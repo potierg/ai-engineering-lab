@@ -3,67 +3,55 @@
     "dataset_version": "1.0.0",
     "results": {
         "EVAL-001": {
-            "category": "bug",
+            "category": "feature",
             "complexity": "low",
-            "summary": "Le ticket EVAL-001 concerne une modification mineure du composant options : mettre le titre de la section en gras via le HTML et le SCSS. Priorité : low. Statut actuel : open. Composant affecté : options (le champ component est vide, mais la description mentionne explicitement le composant options).",
-            "affected_files": [
-                "options component HTML",
-                "options component SCSS"
-            ],
+            "summary": "Mettre en gras le titre de la section dans le composant options en modifiant le HTML et le SCSS.",
+            "affected_files": [],
             "requires_human": false,
-            "reason": "Les informations ont été récupérées depuis le ticket. Le composant n’est pas renseigné dans le champ dédié, mais il est identifiable dans la description."
+            "reason": "Le ticket demande un changement visuel ciblé dans un composant existant, sans signaler de dysfonctionnement. Cela correspond à une petite évolution d’interface. La complexité est faible car le périmètre est limité et les technologies à modifier sont explicitement indiquées, mais les fichiers exacts ne sont pas identifiables à partir du ticket seul."
         },
         "EVAL-002": {
             "category": "feature",
             "complexity": "low",
-            "summary": "Le ticket EVAL-002 demande d’ajouter un bouton pour annuler les modifications du formulaire dans la page de gestion (gestion.component), en modifiant le fichier TypeScript du composant et son template. Priorité : low. Statut actuel : open. Composant affecté : non renseigné explicitement, mais la description indique gestion.component.",
+            "summary": "Ajouter sur la page de gestion un bouton permettant d’annuler les modifications du formulaire, avec mise à jour du composant TypeScript et du template associés.",
             "affected_files": [
                 "gestion.component.ts",
                 "gestion.component.html"
             ],
             "requires_human": false,
-            "reason": "Les informations du ticket sont suffisantes pour identifier la priorité, le statut et le composant concerné à partir de la description."
+            "reason": "Le ticket demande l’ajout d’un nouveau comportement d’interface, ce qui correspond à une nouvelle fonctionnalité plutôt qu’à un bug ou à de la maintenance. La complexité semble faible car le périmètre est limité à un composant identifié et à son template. Les fichiers sont déductibles du ticket via la mention de gestion.component, du component TS et du template. Aucune clarification n’est explicitement nécessaire pour classifier le ticket, même si le comportement exact de l’annulation n’est pas détaillé."
         },
         "EVAL-003": {
             "category": "feature",
             "complexity": "medium",
-            "summary": "Le ticket EVAL-003 concerne la création d’un bloc d’options utilisateur sur la page d’accueil afin de configurer les options exposées par le microservice Utilisateur. Priorité : low. Statut actuel : open. Composant affecté : non renseigné.",
-            "affected_files": [
-                "page d'accueil de l'application",
-                "bloc option utilisateur",
-                "intégration avec le MS Utilisateur"
-            ],
-            "requires_human": false,
-            "reason": "Les informations demandées ont été récupérées via l’outil et peuvent être résumées directement sans intervention humaine. Le champ composant est vide dans le ticket, donc il est actuellement non spécifié."
+            "summary": "Ajouter sur la page d’accueil de l’application un bloc « option utilisateur » permettant de configurer les options utilisateur exposées par le microservice Utilisateur.",
+            "affected_files": [],
+            "requires_human": true,
+            "reason": "Le ticket demande la création d’un nouveau bloc fonctionnel, ce qui correspond à une nouvelle fonctionnalité. La complexité paraît moyenne car il faut intégrer une interface sur la page d’accueil et la relier aux options exposées par le MS Utilisateur, sans plus de détail sur le périmètre exact. Les fichiers concernés ne sont pas identifiables à partir du ticket seul. Une clarification humaine est nécessaire pour préciser les options à gérer, le comportement attendu du bloc et les modalités d’intégration avec le microservice."
         },
         "EVAL-004": {
             "category": "bug",
             "complexity": "low",
-            "summary": "Le ticket EVAL-004 concerne un bug sur la page option. Sa priorité est basse et son statut actuel est ouvert. Le composant affecté n’est pas renseigné dans le ticket.",
+            "summary": "Le ticket signale un bug sur la page « option », sans détail sur le comportement observé, le résultat attendu ou les étapes de reproduction.",
             "affected_files": [],
-            "requires_human": false,
-            "reason": "Les informations demandées sont directement disponibles dans le ticket récupéré : priorité = low, statut = open, composant vide/non défini."
+            "requires_human": true,
+            "reason": "La catégorie est un bug car le titre et la description mentionnent explicitement un problème existant. La complexité est estimée faible uniquement sur la base des informations minimales fournies, mais cette estimation est très incertaine. Aucun fichier ne peut être identifié à partir du ticket. Une clarification humaine est nécessaire car le ticket ne décrit ni le bug exact, ni son impact, ni comment le reproduire."
         },
         "EVAL-005": {
             "category": "feature",
             "complexity": "medium",
-            "summary": "Le ticket EVAL-005 concerne l’ajout d’une option « archivé » dans plusieurs zones : option, user, paramètres et rules. Priorité : low. Statut actuel : open. Le composant affecté n’est pas renseigné dans le ticket.",
-            "affected_files": [
-                "option",
-                "user",
-                "paramètres",
-                "rules"
-            ],
-            "requires_human": false,
-            "reason": "Les informations ont été récupérées depuis le ticket. Le champ component est vide, donc aucun composant précis n’est indiqué."
+            "summary": "Le ticket demande l’ajout d’une option « archivé » dans plusieurs zones mentionnées : option, user, paramètres et rules.",
+            "affected_files": [],
+            "requires_human": true,
+            "reason": "Il s’agit d’une nouvelle fonctionnalité, car le ticket demande explicitement d’ajouter une option. La complexité semble moyenne car plusieurs domaines sont impactés, mais les fichiers précis ne sont pas identifiables à partir du ticket seul. Une clarification humaine est nécessaire pour définir le comportement exact de l’option « archivé » et confirmer les éléments réellement concernés."
         },
         "EVAL-006": {
             "category": "feature",
             "complexity": "low",
-            "summary": "Le ticket EVAL-006 concerne l’ajout d’une option « archivé » dans plusieurs zones. Sa priorité est low, son statut actuel est open, et le composant affecté n’est pas renseigné.",
+            "summary": "Le ticket demande l’ajout d’une option « archivé » dans plusieurs zones mentionnées : option, user, paramètres et rules.",
             "affected_files": [],
             "requires_human": false,
-            "reason": "Le ticket décrit un ajout fonctionnel, avec priorité basse, sans composant précisé dans les données récupérées, et la description indique qu’une intervention humaine n’est pas requise."
+            "reason": "Il s’agit d’une nouvelle fonctionnalité car le ticket demande explicitement d’ajouter une option. La complexité paraît faible au vu du niveau de priorité indiqué et de la portée décrite, sans détail technique suggérant un changement important. Les fichiers concernés ne sont pas identifiables précisément à partir du ticket, donc ils ne sont pas listés. Aucune clarification n’est explicitement nécessaire pour produire cette classification, même si la formulation reste succincte."
         }
     }
 }
