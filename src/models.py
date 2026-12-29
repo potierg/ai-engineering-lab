@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 def _json_default(value):
     if isinstance(value, BaseModel):
         return value.model_dump(mode="json")
+    if isinstance(value, Decimal):
+        return float(value)
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 @dataclass
@@ -102,6 +104,10 @@ class LLMResultUsage:
     output_token: int = 0
     total_token: int = 0
 
+    usd_input_cost: Decimal = Decimal("0")
+    usd_output_cost: Decimal = Decimal("0")
+    usd_cost: Decimal = Decimal("0")
+
     def __init__(self, openai_response = None):
         if (openai_response == None):
             return
@@ -114,6 +120,11 @@ class LLMResultUsage:
         self.output_token = usage.output_tokens
         self.total_token = self.input_token + self.output_token
         pass
+
+    def calculate_cost(self, model_config: ModelConfig):
+        self.usd_input_cost = Decimal(model_config.input_price_per_million * Decimal(self.input_token / 1000000))
+        self.usd_output_cost = Decimal(model_config.output_price_per_million * Decimal(self.output_token / 1000000))
+        self.usd_cost = self.usd_input_cost + self.usd_output_cost
 
 @dataclass
 class LLMResultCostUsage:

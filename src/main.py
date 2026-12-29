@@ -10,6 +10,7 @@ from openai import OpenAI
 
 from src.budget_manager import BudgetManager
 from src.dataset_loader import DatasetLoader
+from src.live_evaluation_runner import LiveEvaluationConfig, LiveEvaluationGenerateInput, LiveEvaluationRunner
 from src.llm_client import LLMClientGenerateParameter
 from src.models import AppRunnerResult, CodeReviewResult, ContextItem, ContextRole, ModelConfig, OutputContract
 from src.llm_runner import LLMRunner, LLMRunnerExecuteParameters
@@ -188,6 +189,24 @@ if __name__ == "__main__":
         dataset_loader = DatasetLoader()
         dataset = dataset_loader.load_file(file)
         print(dataset)
+        sys.exit(0)
+
+    if (scenario == "live-eval" and len(sys.argv) > 2):
+        file = sys.argv[2];
+        dataset_loader = DatasetLoader()
+        dataset = dataset_loader.load_file(file)
+
+        live_evaluator = LiveEvaluationRunner(client)
+        live_evaluator.generate(LiveEvaluationGenerateInput(
+            dataset=dataset,
+            dataset_version="ticket-evaluation-v1",
+            config=LiveEvaluationConfig(
+                prompt="Test",
+                prompt_version="prompt-v1",
+                model=ModelConfig("gpt-5.4", 32000, 8000, Decimal("2"), Decimal("10"))
+            ),
+            output_file="artifacts/live-evaluations/prompt-v1.json"
+        ))        
         sys.exit(0)
 
     sys.stderr.write("Scenario inconnu")

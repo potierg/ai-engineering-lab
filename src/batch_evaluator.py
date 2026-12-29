@@ -10,13 +10,20 @@ class DatasetTag(str, Enum):
     EDGE = "edge"
     ADVERSARIAL = "adversarial"
 
+
 @dataclass
-class Dataset:
+class DatasetCase:
     id: str
     input: dict[str, str]
     expected: TicketAnalysis
     tags: list[DatasetTag]
 
+@dataclass
+class Dataset:
+    name: str
+    version: str
+    description: str
+    cases: list[DatasetCase]
 
 @dataclass
 class DatasetEvaluation:
@@ -40,28 +47,28 @@ class BatchEvaluator:
     def set_threshold(self, threshold: float):
         self.ticket_evaluator.threshold = threshold
 
-    def eval(self, dataset: list[Dataset], tickets: dict[str, TicketAnalysis]):
+    def eval(self, dataset: Dataset, tickets: dict[str, TicketAnalysis]):
         evaluation = DatasetEvaluation(results={})
         results = {}
         total_score = 0
 
         dataset_ids = []
-        for one_dataset in dataset:
-            if (one_dataset.id not in tickets.keys()):
-                raise Exception("Missing Ticket Analysis for id:" + one_dataset.id)
+        for case in dataset.cases:
+            if (case.id not in tickets.keys()):
+                raise Exception("Missing Ticket Analysis for id:" + case.id)
 
-            dataset_ids.append(one_dataset.id)
+            dataset_ids.append(case.id)
 
         if (set(tickets.keys()) != set(dataset_ids)):
             raise Exception("Invalid Ticket Analysis detected")
 
-        for one_dataset in dataset:
-            if (one_dataset.id not in tickets.keys()):
-                raise Exception("Missing Ticket Analysis for id:" + one_dataset.id)
+        for case in dataset.cases:
+            if (case.id not in tickets.keys()):
+                raise Exception("Missing Ticket Analysis for id:" + case.id)
 
-            ticket = tickets[one_dataset.id]
-            eval_result = self.ticket_evaluator.eval(ticket, one_dataset.expected)
-            results[one_dataset.id] = eval_result
+            ticket = tickets[case.id]
+            eval_result = self.ticket_evaluator.eval(ticket, case.expected)
+            results[case.id] = eval_result
             evaluation.total_cases += 1
             total_score += eval_result.score
             if (eval_result.passed):

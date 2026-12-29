@@ -1,15 +1,20 @@
+import dataclasses
 import json
 from dataclasses import dataclass
 
 from pydantic import ValidationError
 
-from src.models import TicketAnalysis
+from src.models import TicketAnalysis, _json_default
 
 @dataclass
 class Fixture:
     version: str
     dataset_version: str
     results: dict[str, TicketAnalysis]
+
+    def to_json(self, indent: bool = False):
+        return json.dumps(dataclasses.asdict(self), indent=4 if indent else 0, ensure_ascii=False, default=_json_default)
+
 
 class FixtureLoader:
 
@@ -54,3 +59,8 @@ class FixtureLoader:
             dataset_version=raw_fixture["dataset_version"],
             results=results,
         )
+
+    def save(self, fixture: Fixture, filename: str):
+        with open(filename, "w", encoding="utf-8") as json_file:
+            json_file.write(fixture.to_json(indent=True))
+            json_file.write("\n")

@@ -1,11 +1,11 @@
-from src.batch_evaluator import Dataset, DatasetTag
+from src.batch_evaluator import Dataset, DatasetCase, DatasetTag
 import json
 
 from src.models import TicketAnalysis, TicketAnalysisCategory, TicketAnalysisComplexity
 
 class DatasetLoader:
 
-    def load_file(self, filename: str) -> list[Dataset]:
+    def load_file(self, filename: str) -> Dataset:
         try:
             with open(filename) as json_file:
                 json_data = json.load(json_file)
@@ -16,12 +16,26 @@ class DatasetLoader:
 
     def load(self, raw_dataset):
         uniq_ids = list([])
-        dataset: list[Dataset] = list([])
 
-        if (len(raw_dataset) == 0):
-            raise Exception("Dataset cannot be empty")
+        if ("name" not in raw_dataset):
+            raise Exception("Missing attribute name")
 
-        for data in raw_dataset:
+        if ("version" not in raw_dataset):
+            raise Exception("Missing attribute version")
+
+        if ("description" not in raw_dataset):
+            raise Exception("Missing attribute description")
+
+        if ("cases" not in raw_dataset):
+            raise Exception("Missing attribute cases")
+
+        dataset = Dataset(raw_dataset['name'], raw_dataset["version"], raw_dataset["description"], [])
+        raw_cases = raw_dataset["cases"]
+
+        if (len(raw_cases) == 0):
+            raise Exception("Dataset cases cannot be empty")
+
+        for data in raw_cases:
             if ("id" not in data.keys()):
                 raise Exception("Missing attribute id")
 
@@ -57,12 +71,12 @@ class DatasetLoader:
             for tag in data["tags"]:
                 tags.append(DatasetTag(tag))
 
-            one_data_set = Dataset(id=data["id"], input={
+            one_data_set = DatasetCase(id=data["id"], input={
                 "title": data["input"]["title"],
                 "description": data["input"]["description"]
             }, expected=expected, tags=tags)
 
-            dataset.append(one_data_set)
+            dataset.cases.append(one_data_set)
 
         return dataset
     pass

@@ -56,6 +56,7 @@ class TicketOrchestrator:
         self.results.set_duration_ms((end - self.startTime) * 1000)
         if (self.agent_stopped == False and self.log_enabled):
             self.logs.agent_completed(self.results.to_final_log())
+        self.results.usage.calculate_cost(self.llm_runner.model_config)
         pass
 
     def run_loop_analysis(self, ticket_id: str, allowed_tools: list[str], agent_config: AgentConfig) -> int:
@@ -318,5 +319,5 @@ class TicketOrchestrator:
     def get_results(self) -> OutputContract:
         return self.results.to_output_format()
 
-    def get_json_results(self) -> OutputContract:
-        return self.results.to_json()
+    def get_json_results(self, indent:bool = False) -> OutputContract:
+        return self.results.to_json(indent)

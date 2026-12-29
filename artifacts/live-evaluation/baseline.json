@@ -1,0 +1,69 @@
+{
+    "version": "prompt-v1",
+    "dataset_version": "1.0.0",
+    "results": {
+        "EVAL-001": {
+            "category": "bug",
+            "complexity": "low",
+            "summary": "Le ticket EVAL-001 concerne une modification mineure du composant options : mettre le titre de la section en gras via le HTML et le SCSS. Priorité : low. Statut actuel : open. Composant affecté : options (le champ component est vide, mais la description mentionne explicitement le composant options).",
+            "affected_files": [
+                "options component HTML",
+                "options component SCSS"
+            ],
+            "requires_human": false,
+            "reason": "Les informations ont été récupérées depuis le ticket. Le composant n’est pas renseigné dans le champ dédié, mais il est identifiable dans la description."
+        },
+        "EVAL-002": {
+            "category": "feature",
+            "complexity": "low",
+            "summary": "Le ticket EVAL-002 demande d’ajouter un bouton pour annuler les modifications du formulaire dans la page de gestion (gestion.component), en modifiant le fichier TypeScript du composant et son template. Priorité : low. Statut actuel : open. Composant affecté : non renseigné explicitement, mais la description indique gestion.component.",
+            "affected_files": [
+                "gestion.component.ts",
+                "gestion.component.html"
+            ],
+            "requires_human": false,
+            "reason": "Les informations du ticket sont suffisantes pour identifier la priorité, le statut et le composant concerné à partir de la description."
+        },
+        "EVAL-003": {
+            "category": "feature",
+            "complexity": "medium",
+            "summary": "Le ticket EVAL-003 concerne la création d’un bloc d’options utilisateur sur la page d’accueil afin de configurer les options exposées par le microservice Utilisateur. Priorité : low. Statut actuel : open. Composant affecté : non renseigné.",
+            "affected_files": [
+                "page d'accueil de l'application",
+                "bloc option utilisateur",
+                "intégration avec le MS Utilisateur"
+            ],
+            "requires_human": false,
+            "reason": "Les informations demandées ont été récupérées via l’outil et peuvent être résumées directement sans intervention humaine. Le champ composant est vide dans le ticket, donc il est actuellement non spécifié."
+        },
+        "EVAL-004": {
+            "category": "bug",
+            "complexity": "low",
+            "summary": "Le ticket EVAL-004 concerne un bug sur la page option. Sa priorité est basse et son statut actuel est ouvert. Le composant affecté n’est pas renseigné dans le ticket.",
+            "affected_files": [],
+            "requires_human": false,
+            "reason": "Les informations demandées sont directement disponibles dans le ticket récupéré : priorité = low, statut = open, composant vide/non défini."
+        },
+        "EVAL-005": {
+            "category": "feature",
+            "complexity": "medium",
+            "summary": "Le ticket EVAL-005 concerne l’ajout d’une option « archivé » dans plusieurs zones : option, user, paramètres et rules. Priorité : low. Statut actuel : open. Le composant affecté n’est pas renseigné dans le ticket.",
+            "affected_files": [
+                "option",
+                "user",
+                "paramètres",
+                "rules"
+            ],
+            "requires_human": false,
+            "reason": "Les informations ont été récupérées depuis le ticket. Le champ component est vide, donc aucun composant précis n’est indiqué."
+        },
+        "EVAL-006": {
+            "category": "feature",
+            "complexity": "low",
+            "summary": "Le ticket EVAL-006 concerne l’ajout d’une option « archivé » dans plusieurs zones. Sa priorité est low, son statut actuel est open, et le composant affecté n’est pas renseigné.",
+            "affected_files": [],
+            "requires_human": false,
+            "reason": "Le ticket décrit un ajout fonctionnel, avec priorité basse, sans composant précisé dans les données récupérées, et la description indique qu’une intervention humaine n’est pas requise."
+        }
+    }
+}

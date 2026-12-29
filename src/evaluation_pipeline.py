@@ -38,15 +38,18 @@ class EvaluationPipeline:
     def set_policy(self, policy: RegressionPolicy):
         self.policy = policy
 
-    def eval(self, dataset: list[Dataset], baseline: Fixture, candidate: Fixture) -> EvaluationPipelineResult:
+    def eval(self, dataset: Dataset, baseline: Fixture, candidate: Fixture) -> EvaluationPipelineResult:
         if (baseline.dataset_version != candidate.dataset_version):
+            raise Exception("The dataset version doesn't match between the 2 fixtures")
+
+        if (baseline.dataset_version != dataset.version):
             raise Exception("The dataset version doesn't match the 2 fixtures")
 
         rapport: EvaluationPipelineResult = EvaluationPipelineResult(
             policy=self.policy,
             baseline_version=baseline.version,
             candidate_version=candidate.version,
-            dataset_version=baseline.dataset_version
+            dataset_version=dataset.version
         )
 
         batch_evaluator = BatchEvaluator()
