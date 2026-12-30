@@ -1,6 +1,6 @@
 import unittest
 
-from src.batch_evaluator import BatchEvaluator, Dataset, DatasetEvaluation
+from src.batch_evaluator import BatchEvaluator, Dataset, DatasetCase, DatasetEvaluation
 from src.models import TicketAnalysis, TicketAnalysisCategory, TicketAnalysisComplexity
 from src.regression_evaluator import RegressionEvaluator, RegressionPolicy
 from src.ticket_analysis_evaluator import EvaluationResult
@@ -168,47 +168,52 @@ class TestRegressionEvaluator(unittest.TestCase):
         self.assertAlmostEqual(result.acceptance_rate_delta, -0.05)
 
     def test_result_from_evaluator(self):
-        dataset = [
-            Dataset(
-                id="EVAL-001",
-                input={"title": "Style options", "description": "Update the options section"},
-                expected=TicketAnalysis(
-                    category=TicketAnalysisCategory.BUG,
-                    complexity=TicketAnalysisComplexity.LOW,
-                    requires_human=False,
-                    affected_files=["options.component.html", "options.component.scss"],
-                    reason="Expected reason",
-                    summary="Expected summary",
+        dataset = Dataset(
+            name="ticket-evaluation",
+            version="1.0.0",
+            description="Dataset de test",
+            cases=[
+                DatasetCase(
+                    id="EVAL-001",
+                    input={"title": "Style options", "description": "Update the options section"},
+                    expected=TicketAnalysis(
+                        category=TicketAnalysisCategory.BUG,
+                        complexity=TicketAnalysisComplexity.LOW,
+                        requires_human=False,
+                        affected_files=["options.component.html", "options.component.scss"],
+                        reason="Expected reason",
+                        summary="Expected summary",
+                    ),
+                    tags=[],
                 ),
-                tags=[],
-            ),
-            Dataset(
-                id="EVAL-004",
-                input={"title": "Options page bug", "description": "There is a bug on the page"},
-                expected=TicketAnalysis(
-                    category=TicketAnalysisCategory.BUG,
-                    complexity=TicketAnalysisComplexity.LOW,
-                    requires_human=True,
-                    affected_files=[],
-                    reason="Expected reason",
-                    summary="Expected summary",
+                DatasetCase(
+                    id="EVAL-004",
+                    input={"title": "Options page bug", "description": "There is a bug on the page"},
+                    expected=TicketAnalysis(
+                        category=TicketAnalysisCategory.BUG,
+                        complexity=TicketAnalysisComplexity.LOW,
+                        requires_human=True,
+                        affected_files=[],
+                        reason="Expected reason",
+                        summary="Expected summary",
+                    ),
+                    tags=[],
                 ),
-                tags=[],
-            ),
-            Dataset(
-                id="EVAL-006",
-                input={"title": "Options section", "description": "A human must review this change"},
-                expected=TicketAnalysis(
-                    category=TicketAnalysisCategory.BUG,
-                    complexity=TicketAnalysisComplexity.LOW,
-                    requires_human=True,
-                    affected_files=["options.component.html", "options.component.scss"],
-                    reason="Expected reason",
-                    summary="Expected summary",
+                DatasetCase(
+                    id="EVAL-006",
+                    input={"title": "Options section", "description": "A human must review this change"},
+                    expected=TicketAnalysis(
+                        category=TicketAnalysisCategory.BUG,
+                        complexity=TicketAnalysisComplexity.LOW,
+                        requires_human=True,
+                        affected_files=["options.component.html", "options.component.scss"],
+                        reason="Expected reason",
+                        summary="Expected summary",
+                    ),
+                    tags=[],
                 ),
-                tags=[],
-            ),
-        ]
+            ],
+        )
 
         batch_evaluator = BatchEvaluator()
         baseline = batch_evaluator.eval(dataset, {

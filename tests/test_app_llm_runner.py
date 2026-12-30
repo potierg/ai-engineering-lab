@@ -118,6 +118,9 @@ class TestAppLLMRunner(unittest.TestCase):
             "input_token": 12,
             "output_token": 24,
             "total_token": 36,
+            "usd_input_cost": 0.0,
+            "usd_output_cost": 0.0,
+            "usd_cost": 0.0,
         })
         self.assertAlmostEqual(actual["cost_usage"]["input_token_cost"], 0.00012)
         self.assertAlmostEqual(actual["cost_usage"]["output_token_cost"], 0.00036)

@@ -11,16 +11,10 @@ from src.batch_evaluator import Dataset
 from src.evaluation_pipeline import EvaluationPipeline, EvaluationPipelineResult
 from src.fixture_loader import Fixture, FixtureLoader
 from src.llm_runner import LLMRunner
-from src.models import ModelConfig, _json_default
+from src.models import ModelConfig, TicketAnalysis, _json_default
 from src.ticket_orchestrator import AgentConfig, TicketOrchestrator
 from src.tools.ticket_tools import Ticket, TicketPriority, TicketStatus, TicketTools
 from src.tools.tools_registry import ToolsRegistry
-
-@dataclass
-class LiveEvaluationConfig:
-    prompt_id: str
-    prompt: str
-    model: ModelConfig
 
 @dataclass
 class LiveEvaluationRunInput:
@@ -61,7 +55,6 @@ class LiveEvaluationCampaignOutput:
     def to_json(self, indent: bool = False):
         return json.dumps(dataclasses.asdict(self), indent=4 if indent else 0, ensure_ascii=False, default=_json_default)
 
-
 class LiveEvaluationRunner:
     client: OpenAI
     ticket_orchestrator: TicketOrchestrator
@@ -86,8 +79,6 @@ class LiveEvaluationRunner:
         ticket_tools = TicketTools()
         ticket_tools.tickets_list = self._init_tickets_list(campaign.dataset)
 
-        print(ticket_tools.tickets_list)
-
         tool_registry.register(ticket_tools.get_ticket_definition())
         self.ticket_orchestrator = TicketOrchestrator(runner, tool_registry)
 
@@ -109,6 +100,11 @@ class LiveEvaluationRunner:
             llm_call_remaining=llm_call_remaining,
             time_sec_remaining=time_sec_remaining
         )
+
+        if baseline_report.status != "completed":
+            raise Exception("An error happened, the baseline analysis cannot be completed")
+
+
         budget_remaining -= baseline_report.usd_cost
         llm_call_remaining -= baseline_report.llm_calls
         time_sec_remaining -= int(baseline_report.duration_ms / 1000)
@@ -122,6 +118,9 @@ class LiveEvaluationRunner:
             llm_call_remaining=llm_call_remaining,
             time_sec_remaining=time_sec_remaining
         )
+
+        if candidate_report.status != "completed":
+            raise Exception("An error happened, the candidate analysis cannot be completed")
 
         end = perf_counter()
 
@@ -155,23 +154,48 @@ class LiveEvaluationRunner:
         start = perf_counter()
 
         for one_data in dataset.cases:
+            if (llm_call_remaining <= 0 or budget_remaining <= Decimal("0") or time_sec_remaining <= 0):
+                stop_reason = "exceeded_limits"
+                status = "incomplete"
+                break;
+
             responseCode = self.ticket_orchestrator.run_loop_analysis(
                 ticket_id=one_data.id,
                 allowed_tools=["get_ticket"],
                 agent_config=AgentConfig(budget_remaining, llm_call_remaining, 2, time_sec_remaining),
                 prompt=prompt
             )
+
+            ticket_analysis_result = self.ticket_orchestrator.get_results()
+
+            if (ticket_analysis_result != None):
+                budget_remaining -= ticket_analysis_result.usage.usd_cost
+                llm_call_remaining -= ticket_analysis_result.execution_metrics.llm_calls
+                time_sec_remaining -= int((ticket_analysis_result.duration_ms / 1000))
+
+                total_cost += ticket_analysis_result.usage.usd_cost
+                tokens += ticket_analysis_result.usage.total_token
+                llm_calls += ticket_analysis_result.execution_metrics.llm_calls
+
+                live_eval_results.results[one_data.id] = ticket_analysis_result.structured_object
+
             if (responseCode != 0):
                 stop_reason = self.ticket_orchestrator.get_results().error.cause
                 status = "incomplete"
-                continue
+                break
 
-            ticket_result = self.ticket_orchestrator.get_results()
-            budget_remaining -= ticket_result.usage.usd_cost
-            total_cost += ticket_result.usage.usd_cost
-            tokens += ticket_result.usage.total_token
-            live_eval_results.results[one_data.id] = ticket_result.structured_object
-            llm_calls += self.ticket_orchestrator.get_results().execution_metrics.llm_calls
+            if (ticket_analysis_result.structured_object == None):
+                stop_reason = "structured_object_null"
+                status = "incomplete"
+                break
+
+            if (isinstance(ticket_analysis_result.structured_object, TicketAnalysis) == False):
+                stop_reason = "structured_object_invalid"
+                status = "incomplete"
+                break
+
+        if status == "incomplete":
+            live_eval_results.results = None
 
         end = perf_counter()
 

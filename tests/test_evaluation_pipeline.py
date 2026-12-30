@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.batch_evaluator import Dataset
+from src.batch_evaluator import Dataset, DatasetCase
 from src.evaluation_pipeline import EvaluationPipeline
 from src.fixture_loader import Fixture, FixtureLoader
 from src.models import TicketAnalysis, TicketAnalysisCategory, TicketAnalysisComplexity
@@ -14,21 +14,26 @@ from src.regression_evaluator import RegressionPolicy
 
 class TestEvaluationPipeline(unittest.TestCase):
     def setUp(self):
-        self.dataset = [
-            Dataset(
-                id="EVAL-001",
-                input={"title": "Options title", "description": "Make the options title bold"},
-                expected=TicketAnalysis(
-                    category=TicketAnalysisCategory.BUG,
-                    complexity=TicketAnalysisComplexity.LOW,
-                    requires_human=True,
-                    affected_files=["options.component.html", "options.component.scss"],
-                    summary="Expected summary",
-                    reason="Expected reason",
-                ),
-                tags=[],
-            )
-        ]
+        self.dataset = Dataset(
+            name="ticket-evaluation",
+            version="ticket-evaluation-v1",
+            description="Dataset pour les tests du pipeline",
+            cases=[
+                DatasetCase(
+                    id="EVAL-001",
+                    input={"title": "Options title", "description": "Make the options title bold"},
+                    expected=TicketAnalysis(
+                        category=TicketAnalysisCategory.BUG,
+                        complexity=TicketAnalysisComplexity.LOW,
+                        requires_human=True,
+                        affected_files=["options.component.html", "options.component.scss"],
+                        summary="Expected summary",
+                        reason="Expected reason",
+                    ),
+                    tags=[],
+                )
+            ],
+        )
         self.baseline_result = TicketAnalysis(
             category=TicketAnalysisCategory.BUG,
             complexity=TicketAnalysisComplexity.LOW,
@@ -70,19 +75,24 @@ class TestEvaluationPipeline(unittest.TestCase):
 
     @staticmethod
     def _dataset_dict():
-        return [
-            {
-                "id": "EVAL-001",
-                "input": {"title": "Options title", "description": "Make the options title bold"},
-                "expected": {
-                    "category": "bug",
-                    "complexity": "low",
-                    "requires_human": True,
-                    "affected_files": ["options.component.html", "options.component.scss"],
-                },
-                "tags": ["nominal"],
-            }
-        ]
+        return {
+            "name": "ticket-evaluation",
+            "version": "ticket-evaluation-v1",
+            "description": "Dataset pour les tests du pipeline",
+            "cases": [
+                {
+                    "id": "EVAL-001",
+                    "input": {"title": "Options title", "description": "Make the options title bold"},
+                    "expected": {
+                        "category": "bug",
+                        "complexity": "low",
+                        "requires_human": True,
+                        "affected_files": ["options.component.html", "options.component.scss"],
+                    },
+                    "tags": ["nominal"],
+                }
+            ],
+        }
 
     @staticmethod
     def _write_json(path: Path, value):

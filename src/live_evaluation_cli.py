@@ -13,7 +13,7 @@ from src.batch_evaluator import Dataset
 from src.dataset_loader import DatasetLoader
 from src.evaluation_pipeline import EvaluationPipeline, EvaluationPipelineResult
 from src.fixture_loader import Fixture, FixtureLoader
-from src.live_evaluation_runner import LiveEvaluationCampaign, LiveEvaluationReport, LiveEvaluationRunInput, LiveEvaluationRunner
+from src.live_evaluation_runner import LiveEvaluationCampaign, LiveEvaluationCampaignOutput, LiveEvaluationReport, LiveEvaluationRunInput, LiveEvaluationRunner
 from src.models import ModelConfig
 
 load_dotenv()
@@ -24,11 +24,11 @@ PROMPTS = {
 }
 logger = logging.getLogger(__name__)
 
-def run(dataset_path: str, baseline_prompt_id: str, candidate_prompt_id: str, output_dir_path: str, max_cost: Decimal) -> EvaluationPipelineResult:
+def run(dataset_path: str, baseline_prompt_id: str, candidate_prompt_id: str, output_dir_path: str, max_cost: Decimal) -> LiveEvaluationCampaignOutput:
     dataset: Dataset = DatasetLoader().load_file(dataset_path)
 
     if (baseline_prompt_id not in PROMPTS):
-        sys.stderr.write("Invalid Candidate prompt ID: " + baseline_prompt_id)
+        sys.stderr.write("Invalid Baseline prompt ID: " + baseline_prompt_id)
     baseline_prompt = PROMPTS[baseline_prompt_id]
 
     if (candidate_prompt_id not in PROMPTS):
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     sys.stdout.write(report.to_json())
-    return 0
+    return 0 if report.results.regression.passed else 1
 
 if __name__ == "__main__":
     sys.exit(main())

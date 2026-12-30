@@ -187,7 +187,14 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "The cost exceed the limit for one request")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
+        self.assertEqual(object_response['usage'], {
+            'input_token': 0,
+            'output_token': 0,
+            'total_token': 0,
+            'usd_input_cost': 0.0,
+            'usd_output_cost': 0.0,
+            'usd_cost': 0.0,
+        })
 
         pass
 
@@ -217,7 +224,14 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "Timeout, the response take to many time.")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
+        self.assertEqual(object_response['usage'], {
+            'input_token': 0,
+            'output_token': 0,
+            'total_token': 0,
+            'usd_input_cost': 0.0,
+            'usd_output_cost': 0.0,
+            'usd_cost': 0.0,
+        })
 
 
     def test_success_then_fail(self):
@@ -258,7 +272,14 @@ class TestRunnerContract(unittest.TestCase):
         self.assertIsNotNone(object_response['error'])
         self.assertEqual(object_response['error']['message'], "The cost exceed the limit for one request")
         self.assertIsNotNone(object_response['metrics'])
-        self.assertEqual(object_response['usage'], {'input_token': 0, 'output_token': 0, 'total_token': 0})
+        self.assertEqual(object_response['usage'], {
+            'input_token': 0,
+            'output_token': 0,
+            'total_token': 0,
+            'usd_input_cost': 0.0,
+            'usd_output_cost': 0.0,
+            'usd_cost': 0.0,
+        })
 
     pass
 
