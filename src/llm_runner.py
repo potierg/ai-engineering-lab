@@ -32,7 +32,7 @@ class LLMRunner:
     metrics = {}
     llm_response: LLMResult | None = None
 
-    def __init__(self, client, model_config: ModelConfig, requested_output_token: int, limit_cost_per_request: Decimal, input_budget: int):
+    def __init__(self, client, model_config: ModelConfig, requested_output_token: int = 2000, limit_cost_per_request: Decimal = Decimal("0.10"), input_budget: int = 24000):
         self.client = client
         self.model_config = model_config
         self.token_counter = TokenCounter(self.model_config.name)

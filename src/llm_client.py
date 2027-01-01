@@ -89,6 +89,9 @@ class LLMClient:
         if (parameters and parameters.last_response_id != None):
             query['previous_response_id'] = parameters.last_response_id
 
+        if (parameters and parameters.timeout > 0):
+            query['timeout'] = parameters.timeout
+
         openai_response = self.llmClient.responses.create(**query)
         result = LLMResult()
         result.set_result(openai_response)
@@ -108,6 +111,9 @@ class LLMClient:
 
             if (parameters.last_response_id != None):
                 query['previous_response_id'] = parameters.last_response_id
+
+            if (parameters.timeout > 0):
+                query['timeout'] = parameters.timeout
 
             if (parameters.tools_list != None):
                 query['tools'] = parameters.tools_list

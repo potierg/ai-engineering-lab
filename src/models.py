@@ -47,6 +47,7 @@ class ContextRole(Enum):
     TOOL_RESULT = "tool_result"
     SOURCE_CODE = "source_code"
     INPUT = "input"
+    TO_JUDGE = "to_judge"
 
 class StopReason(str, Enum):
     SUCCESS = "success"

@@ -100,6 +100,32 @@ class App:
         sys.stdout.write(output_formated)
         pass
 
+def init_client() -> OpenAI:
+    key = os.getenv("OPENAI_API_KEY")
+    if (key == None) :
+        logger.exception("The OPENAI_API_KEY is not set in env vars")
+        sys.exit(1)
+
+    return OpenAI(api_key=key, timeout=20.0, max_retries=2)
+
+def init_model() -> ModelConfig:
+
+    model = os.getenv("MODEL")
+    if (model == None) :
+        logger.exception("The MODEL is not set in env vars")
+        sys.exit(1)
+    return ModelConfig(model, 32000, 8000, Decimal("2"), Decimal("10"));
+
+def init_llm_runner() -> OpenAI:
+    client = init_client()
+
+    return LLMRunner(client,
+            init_model(),
+            2000,
+            Decimal("0.10"),
+            24000)
+
+
 if __name__ == "__main__":
     key = os.getenv("OPENAI_API_KEY")
     if (key == None) :
