@@ -106,7 +106,6 @@ class TestSummaryJudge(unittest.TestCase):
         self.assertEqual(execution_result.grade, 0)
         self.assertEqual(execution_result.justification, expected_result.justification)
         self.assertFalse(execution_result.passed)
-        self.assertEqual(execution_result.stop_reason, "GRADE_BELOW_PASS_THRESHOLD")
 
     def test_grade_two_is_accepted_at_inclusive_threshold(self):
         expected_result = JudgeResult(grade=2, justification="L'imprécision ne change pas le besoin.")
